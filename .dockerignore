@@ -1,0 +1,19 @@
+# Exclude dev/bench artifacts — keep image small
+_bench/
+_bench_cache/
+dataset/
+VLM.py
+VLM.ipynb
+input/
+output/
+*.md
+*.ipynb
+__pycache__/
+*.pyc
+*.pyo
+.git/
+.gitignore
+
+# IMPORTANT: .env is excluded — never bake API keys into the image.
+# Pass them at runtime:  docker run -e VLM_API_KEY=fw_... your-image
+.env

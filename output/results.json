@@ -2,10 +2,10 @@
   {
     "task_id": "v1",
     "captions": {
-      "formal": "Vehicles traverse the multi-lane intersection in continuous motion, appearing as elongated streaks against the paved roadway. Autumn foliage in yellow and green hues frames the scene alongside high-rise residential structures under bright daylight conditions. Traffic flows through the intersection with vehicles executing turns along designated lane markings.",
-      "sarcastic": "The cars streak through the intersection with the frantic energy of commuters who just remembered it's Monday, while the autumn trees stand there in their golden glory, completely unbothered by the chaos. It's almost poetic how the buildings tower above it all, silently judging the rush hour madness below.",
-      "humorous_tech": "The urban runtime is executing at 10x speed, with cars compiling into motion-blurred streaks and autumn foliage rendering in full RGB gold. Every vehicle hits the intersection like a perfectly routed packet \u2014 zero latency, maximum throughput. Nature's CSS is gorgeous this time of year, but honestly? The traffic algorithm is what really slaps.",
-      "humorous_non_tech": "Me trying to adult on a Monday morning vs. the absolute chaos happening inside my brain. At least the cars look like they know where they're going. \ud83c\udf42\ud83d\ude97\ud83d\udca8"
+      "formal": "A wide urban avenue is lined with trees displaying vibrant autumn foliage, with high-rise apartment buildings rising in the background. Cars move rapidly along the road in multiple lanes, creating motion blur that conveys a busy, bright daylight atmosphere.",
+      "sarcastic": "I watched the commuters smear into a vibrant blur against the autumn trees, noting their impressive ability to make a mundane traffic jam look like an Olympic sprint. It takes a special kind of dedication to channel that much raw kinetic energy into merely reaching the next red light.",
+      "humorous_tech": "Trying to render this many yellow pixels at once clearly crashed my GPU. The motion blur on these cars suggests someone forgot to optimize the frame rate. 404: Stillness not found.",
+      "humorous_non_tech": "The autumn trees are serving peaceful, picturesque vibes, but the traffic is giving off major \"everyone is aggressively speeding to get to the exact same red light\" energy. I watched all those cars blur by and realized my own life only moves this fast when I'm frantically looking for my keys."
     }
   }
 ]

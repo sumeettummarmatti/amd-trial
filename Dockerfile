@@ -31,13 +31,10 @@ RUN mkdir -p /input /output
 # ── Credentials (baked in per hackathon requirement) ───────────────────────────
 # Judges run the container with no -e flags; credentials must live inside.
 # Can still be overridden at runtime: docker run -e VLM_API_KEY=other_key ...
+# Stage 3 (Devil's Advocate QA) reuses VLM_API_KEY on Fireworks — no extra key needed.
 ARG VLM_API_KEY=fw_AUcWwZpfqGVqoVwo4Vixzv
-ARG DEVILS_ADVOCATE_API_KEY=""
 
 ENV VLM_API_KEY=$VLM_API_KEY
-ENV DEVILS_ADVOCATE_API_KEY=$DEVILS_ADVOCATE_API_KEY
-ENV DEVILS_ADVOCATE_MODEL=llama-3.3-70b-versatile
-ENV DEVILS_ADVOCATE_BASE_URL=https://api.groq.com/openai/v1
 
 # ── Entrypoint ─────────────────────────────────────────────────────────────────
 ENTRYPOINT ["python3", "/app/agent.py"]

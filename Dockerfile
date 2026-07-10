@@ -21,7 +21,7 @@ RUN pip install --no-cache-dir --upgrade pip \
 COPY agent.py .
 
 # NOTE: .env is intentionally NOT copied here.
-# Pass credentials at runtime via:  docker run -e VLM_API_KEY=fw_... ...
+# Pass credentials at runtime via:  docker run -e FIREWORKS_API_KEY=fw_... ...
 # For local dev convenience you can still bind-mount it:
 #   docker run -v $(pwd)/.env:/app/.env ...
 
@@ -30,8 +30,8 @@ RUN mkdir -p /input /output
 
 # ── Credentials (baked in per hackathon requirement) ───────────────────────────
 # Judges run the container with no -e flags; credentials must live inside.
-# Can still be overridden at runtime: docker run -e VLM_API_KEY=other_key ...
-ENV VLM_API_KEY=fw_AUcWwZpfqGVqoVwo4Vixzv
+# Can still be overridden at runtime: docker run -e FIREWORKS_API_KEY=other_key ...
+ENV FIREWORKS_API_KEY=fw_AUcWwZpfqGVqoVwo4Vixzv
 
 # ── Entrypoint ─────────────────────────────────────────────────────────────────
 ENTRYPOINT ["python3", "/app/agent.py"]

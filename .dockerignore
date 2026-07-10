@@ -15,5 +15,5 @@ __pycache__/
 .gitignore
 
 # IMPORTANT: .env is excluded — never bake API keys into the image.
-# Pass them at runtime:  docker run -e VLM_API_KEY=fw_... your-image
+# Pass them at runtime:  docker run -e FIREWORKS_API_KEY=fw_... your-image
 .env

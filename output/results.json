@@ -1,11 +1,11 @@
 [
   {
-    "task_id": "v1",
+    "task_id": "v2",
     "captions": {
-      "formal": "Vehicles traverse the multi-lane intersection in continuous motion, appearing as elongated streaks against the paved roadway. Autumn foliage in yellow and green hues frames the scene alongside high-rise residential structures under bright daylight conditions. Traffic flows through the intersection with vehicles executing turns along designated lane markings.",
-      "sarcastic": "The cars streak through the intersection with the frantic energy of commuters who just remembered it's Monday, while the autumn trees stand there in their golden glory, completely unbothered by the chaos. It's almost poetic how the buildings tower above it all, silently judging the rush hour madness below.",
-      "humorous_tech": "The urban runtime is executing at 10x speed, with cars compiling into motion-blurred streaks and autumn foliage rendering in full RGB gold. Every vehicle hits the intersection like a perfectly routed packet \u2014 zero latency, maximum throughput. Nature's CSS is gorgeous this time of year, but honestly? The traffic algorithm is what really slaps.",
-      "humorous_non_tech": "Me trying to adult on a Monday morning vs. the absolute chaos happening inside my brain. At least the cars look like they know where they're going. \ud83c\udf42\ud83d\ude97\ud83d\udca8"
+      "formal": "Bathed in dappled sunlight, the ginger kitten remains poised beneath the verdant foliage, its gaze fixed steadily upon the lens. Breaking its stillness, the young feline advances with measured steps through the undergrowth, navigating the earthen terrain toward the observer.",
+      "sarcastic": "Ah yes, the majestic apex predator, pausing dramatically in its natural habitat to ensure the paparazzi get a good angle before terrorizing a moth. Truly, the circle of life is in excellent hands.",
+      "humorous_tech": "Trying to catch this ginger daemon in the garden logs, but every time I step forward it triggers a graceful exit. The dappled sunlight is clearly rendering at max settings, yet this little process keeps migrating between containerized bushes without dropping a single packet.",
+      "humorous_non_tech": "This kitten has clearly appointed itself the tiny, fluffy garden gnome who judges your life choices from the bushes. Every step forward says, \"I'm not approaching you, I'm merely inspecting whether you're worthy of my presence.\" The dappled sunlight just adds to the dramatic effect of a very serious, very orange supervisor."
     }
   }
 ]

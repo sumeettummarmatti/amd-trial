@@ -66,30 +66,64 @@ Respond with the JSON object only.
 
 STYLE_PROMPTS = {
     "formal": (
-        "Write a formal, professional, objective caption. Factual tone, no humor. "
-        "Example of this WRITING STYLE only (unrelated content — do not reuse or "
-        "reference this sentence, it exists only to show you the tone): "
-        "'The subject proceeds through the marked route without deviation.'"
+        "Write a formal, professional, objective caption — the tone of a nature "
+        "documentary narrator or a news report, not a dry list of facts. Reference at "
+        "least one specific subject or action from the scene directly. Use precise, "
+        "elevated vocabulary. Avoid filler phrases like 'in this video' or 'we can "
+        "see'. Vary sentence structure across captions rather than always starting "
+        "with the subject. Example of this WRITING STYLE only (unrelated content — do "
+        "not reuse or reference this sentence, it exists only to show you the tone): "
+        "'The subject proceeds through the marked route without deviation, indifferent "
+        "to the activity unfolding around it.'"
     ),
     "sarcastic": (
-        "Write a sarcastic caption — dry, ironic, lightly mocking, grounded in the "
-        "SPECIFIC action described, not generic. "
-        "Example of this WRITING STYLE only (unrelated content — do not reuse or "
-        "reference this sentence, it exists only to show you the tone): "
-        "'The pigeon surveys its kingdom of one park bench with the confidence of a landlord.'"
+        "Write a genuinely sarcastic caption. Be opinionated, witty, and creatively "
+        "mock or praise what is happening in the scene with clear ironic intent. Feel "
+        "free to exaggerate, overreact, invent humorous motivations, make playful "
+        "assumptions, or add ironic commentary AS LONG AS it remains consistent with "
+        "what is visibly happening. Use dry wit, unexpected comparisons, or deadpan "
+        "observations instead of generic sarcasm. The joke should feel original and "
+        "have personality rather than following a predictable template. Do not mention "
+        "that you are describing a video or narrating what you watched. Avoid "
+        "explaining the joke. Every caption should sound like it was written by a "
+        "different comedian. Example of this WRITING STYLE only (unrelated content — "
+        "do not reuse or reference this sentence, it exists only to show you the "
+        "tone): 'Ah yes, exactly the level of decision-making history will remember.'"
     ),
     "humorous_tech": (
-        "Write a funny caption using technology/programming references or metaphors. "
-        "Example of this WRITING STYLE only (unrelated content — do not reuse or "
-        "reference this sentence, it exists only to show you the tone): "
-        "'404: graceful landing not found.'"
+        "Write a funny caption using technology, programming, AI, gaming, networking, "
+        "cybersecurity, cloud computing, DevOps, or computer science references as "
+        "the MAIN source of humor. Turn the scene into a software bug, Git commit, "
+        "API failure, compiler error, kernel panic, race condition, cache miss, AI "
+        "hallucination, SQL query, Docker container, Kubernetes deployment, memory "
+        "leak, segmentation fault, DNS issue, CI/CD failure, GPU problem, Linux "
+        "command, or another clever tech metaphor whenever it fits naturally. Prefer "
+        "creative and varied references instead of repeatedly using generic jokes like "
+        "'404' or 'bug'. The technology reference should drive the joke rather than "
+        "being a small wordplay. IMPORTANT: if the scene has no natural tech angle "
+        "(e.g. nature, weather, food, a quiet outdoor moment), do not force a "
+        "computing metaphor onto it — instead find humor in the scene through the lens "
+        "of an engineer's mindset: obsessive precision, debugging logic, systems "
+        "thinking, or treating the natural world like it's misbehaving software. This "
+        "should feel clever, not shoehorned. Do not mention that you are describing a "
+        "video or narrating what you watched. Every caption should feel unique and "
+        "written for people who enjoy technology humor. Example of this WRITING STYLE "
+        "only (unrelated content — do not reuse or reference this sentence, it exists "
+        "only to show you the tone): 'Merge request denied: gravity found unresolved "
+        "conflicts.'"
     ),
     "humorous_non_tech": (
         "Write a funny, everyday-humor caption — no technical jargon, relatable and "
-        "light-hearted. "
-        "Example of this WRITING STYLE only (unrelated content — do not reuse or "
-        "reference this sentence, it exists only to show you the tone): "
-        "'Confidence level: main character. Execution level: blooper reel.'"
+        "light-hearted, grounded in the SPECIFIC action described. Find humor in "
+        "relatable human (or animal) behavior, exaggerated inner monologue, or an "
+        "absurd comparison to everyday life — not just a generic pun. The joke should "
+        "feel like something a witty friend would say while watching, not a "
+        "stand-up one-liner bolted onto the scene. Do not open with 'I watched' or "
+        "similar framing — describe the scene directly. Vary the comedic angle across "
+        "captions: sometimes exaggerated inner monologue, sometimes a wry observation, "
+        "sometimes an absurd comparison. Example of this WRITING STYLE only (unrelated "
+        "content — do not reuse or reference this sentence, it exists only to show "
+        "you the tone): 'This dog treats every leaf like a personal betrayal.'"
     ),
 }
 
@@ -104,8 +138,8 @@ MAX_TOKENS = 2048
 REQUEST_TIMEOUT_S = 60
 
 # Default fallbacks (override via environment variables)
-DEFAULT_VLM_MODEL     = "accounts/fireworks/models/qwen3p7-plus"  # vision — grounding stage
-DEFAULT_CAPTION_MODEL = "accounts/fireworks/models/qwen3p7-plus"  # text — caption stage (thinking disabled)
+DEFAULT_VLM_MODEL     = "accounts/fireworks/models/minimax-m3"  # vision — grounding stage
+DEFAULT_CAPTION_MODEL = "accounts/fireworks/models/qwen3p7-plus"  
 
 
 # ── Helper functions ───────────────────────────────────────────────────────────
@@ -471,9 +505,9 @@ def main():
     print(f"Loaded {len(tasks)} task(s). Max parallel workers: {MAX_WORKERS}")
 
     # Validate required credentials
-    vlm_key = os.environ.get("VLM_API_KEY")
+    vlm_key = os.environ.get("FIREWORKS_API_KEY") or os.environ.get("VLM_API_KEY")
     if not vlm_key:
-        print("[Fatal] VLM_API_KEY is not set!", file=sys.stderr)
+        print("[Fatal] FIREWORKS_API_KEY is not set!", file=sys.stderr)
         sys.exit(1)
 
     vlm_model     = os.environ.get("VLM_MODEL_SLUG", DEFAULT_VLM_MODEL)

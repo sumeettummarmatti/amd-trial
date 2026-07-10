@@ -11,7 +11,7 @@ Original file is located at
 **Owner:** Person 2 (Grounding / Scene Brief Lead)
 
 Hosted inference only — compares **Qwen2-VL-72B** vs **Llama-3.2-90B-Vision** on the
-same keyframes + grounding prompt. Uses `VLM_API_KEY` from the environment.
+same keyframes + grounding prompt. Uses `FIREWORKS_API_KEY` from the environment.
 
 **Workflow:** run sections 0–4 to extract frames, then 5–6 to benchmark both models.
 Pick the winner on accuracy first, latency second (must stay under 30s/request).
@@ -47,15 +47,15 @@ import imagehash
 import requests
 from PIL import Image
 from fireworks.client import Fireworks
-os.environ["VLM_API_KEY"] = "fw_AUcWwZpfqGVqoVwo4Vixzv"
+os.environ["FIREWORKS_API_KEY"] = "fw_AUcWwZpfqGVqoVwo4Vixzv"
 
-if not os.environ.get("VLM_API_KEY"):
+if not os.environ.get("FIREWORKS_API_KEY"):
     raise EnvironmentError(
-        "VLM_API_KEY is not set. Export your Fireworks API key before running:\n"
-        "  export VLM_API_KEY=fw_..."
+        "FIREWORKS_API_KEY is not set. Export your Fireworks API key before running:\n"
+        "  export FIREWORKS_API_KEY=fw_..."
     )
 
-fw_client = Fireworks(api_key=os.environ["VLM_API_KEY"])
+fw_client = Fireworks(api_key=os.environ["FIREWORKS_API_KEY"])
 
 ROOT = Path(".").resolve()
 DATASET_DIR = ROOT / "dataset"
@@ -64,7 +64,7 @@ CACHE_DIR = ROOT / "_bench_cache"
 WORKDIR.mkdir(exist_ok=True)
 CACHE_DIR.mkdir(exist_ok=True)
 
-print("Fireworks client ready. API key length:", len(os.environ["VLM_API_KEY"]))
+print("Fireworks client ready. API key length:", len(os.environ["FIREWORKS_API_KEY"]))
 
 """## 1. Clips — 3 official samples + optional local dataset
 
@@ -308,7 +308,7 @@ from PIL import Image
 # Configurations
 # -------------------------------------------------------------------------
 MODELS = {
-    "qwen3p7-plus": "accounts/fireworks/models/qwen3p7-plus",
+    "minimax-m3": "accounts/fireworks/models/minimax-m3",
 }
 
 IMAGE_MAX_SIDE = 640
@@ -598,14 +598,14 @@ except ImportError:
 # -------------------------------------------------------------------------
 
 # Either set your key here...
-os.environ["VLM_API_KEY"] = "fw_BHiwVbdJyZmHj6jh9wXqCK"
+os.environ["FIREWORKS_API_KEY"] = "fw_AUcWwZpfqGVqoVwo4Vixzv"
 
-# ...or comment the line above and export VLM_API_KEY in your environment.
+# ...or comment the line above and export FIREWORKS_API_KEY in your environment.
 
-client = Fireworks(api_key=os.environ["VLM_API_KEY"])
+client = Fireworks(api_key=os.environ["FIREWORKS_API_KEY"])
 
 # Change this to whichever Fireworks model you want.
-MODEL_NAME = "accounts/fireworks/models/qwen3p7-plus"
+MODEL_NAME = "accounts/fireworks/models/minimax-m3"
 
 # -------------------------------------------------------------------------
 # Style Configuration Rules
@@ -657,7 +657,7 @@ if not json_path.exists():
 
 benchmark_data = json.loads(json_path.read_text())
 
-model_key = "qwen3p7-plus"
+model_key = "minimax-m3"
 clips_data = benchmark_data["results"][model_key]
 
 print(f"Loaded {len(clips_data)} clips.\n")

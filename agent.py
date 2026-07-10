@@ -20,6 +20,8 @@ from pathlib import Path
 from PIL import Image
 import imagehash
 from fireworks.client import Fireworks
+from urllib import error, request
+from typing import Any, Dict, Iterable
 
 # ── Constants ──────────────────────────────────────────────────────────────────
 GROUNDING_PROMPT = """You are a factual visual grounding system. You will be shown a sequence of \
@@ -106,6 +108,25 @@ REQUEST_TIMEOUT_S = 60
 # Default fallbacks (override via environment variables)
 DEFAULT_VLM_MODEL     = "accounts/fireworks/models/qwen3p7-plus"  # vision — grounding stage
 DEFAULT_CAPTION_MODEL = "accounts/fireworks/models/qwen3p7-plus"  # text — caption stage (thinking disabled)
+
+# Devil's Advocate configuration constants
+DEVILS_ADVOCATE_API_KEY_OVERRIDE = ""
+DEFAULT_DEVILS_ADVOCATE_MODEL = os.getenv(
+    "DEVILS_ADVOCATE_MODEL",
+    os.getenv("QA_MODEL_SLUG", "llama-3.3-70b-versatile"),
+)
+DEFAULT_DEVILS_ADVOCATE_BASE_URL = os.getenv(
+    "DEVILS_ADVOCATE_BASE_URL",
+    os.getenv("QA_MODEL_BASE_URL", "https://api.groq.com/openai/v1"),
+)
+DEFAULT_DEVILS_ADVOCATE_TIMEOUT = int(os.getenv("DEVILS_ADVOCATE_TIMEOUT_SECONDS", "30"))
+
+DEVILS_ADVOCATE_EXPECTED_STYLES = (
+    "formal",
+    "sarcastic",
+    "humorous_tech",
+    "humorous_non_tech",
+)
 
 
 # ── Helper functions ───────────────────────────────────────────────────────────
@@ -230,6 +251,235 @@ def deep_extract_fields(data, target_fields):
     return extracted
 
 
+# ── Devil's Advocate Critique & QA ─────────────────────────────────────────────
+
+def _get_devils_advocate_api_key() -> str:
+    key = DEVILS_ADVOCATE_API_KEY_OVERRIDE.strip() or os.getenv("DEVILS_ADVOCATE_API_KEY", "").strip()
+    if not key:
+        key = os.getenv("QA_MODEL_API_KEY", "").strip()
+    if not key:
+        key = os.getenv("GROQ_API_KEY", "").strip()
+    if not key:
+        # Secondary fallback for OpenAI-compatible setups that use OPENAI_API_KEY.
+        key = os.getenv("OPENAI_API_KEY", "").strip()
+    if not key:
+        raise RuntimeError(
+            "Missing API key. Set one of DEVILS_ADVOCATE_API_KEY, QA_MODEL_API_KEY, "
+            "GROQ_API_KEY, or OPENAI_API_KEY."
+        )
+    return key
+
+
+def _build_devils_advocate_messages(scene_brief: dict, captions: dict) -> list:
+    schema = {
+        "style_name": {
+            "unsupported_claims": ["..."],
+            "tone_score": 1,
+            "issues": ["..."],
+            "factual_ok": True,
+            "corrected_caption": "<string: corrected caption if factual_ok is false or tone_score < 4, otherwise the original caption>"
+        }
+    }
+    system_prompt = (
+        "You are a strict caption QA and correction model. Compare captions against scene_brief only. "
+        "Do not infer unseen facts. Respond with JSON only, no markdown."
+    )
+    user_prompt = {
+        "task": "Critique and correct each style caption for factual grounding, subject inclusion, and tone match.",
+        "rules": [
+            "For each style, check if all key subjects mentioned in scene_brief['subjects'] are present or referenced in the caption.",
+            "List any unsupported claims from the caption relative to scene_brief.",
+            "Set factual_ok=false if any unsupported claim exists or if key subjects from scene_brief are missing.",
+            "Assign tone_score as integer 1-5 based on style match.",
+            "Add a concise issues list. Use empty list when clean.",
+            "Do not include any emojis in the corrected caption under any circumstances.",
+            "If factual_ok is false or tone_score < 4, write a corrected version of the caption in 'corrected_caption' "
+            "that fixes the issues, includes the required subjects, and strictly adheres to the requested style and tone. "
+            "If the caption is correct and has tone_score >= 4, set 'corrected_caption' to the original caption.",
+            "Return one JSON object keyed by style names.",
+        ],
+        "required_styles": list(captions.keys()),
+        "output_schema_example": schema,
+        "scene_brief": scene_brief,
+        "captions": captions,
+    }
+    return [
+        {"role": "system", "content": system_prompt},
+        {"role": "user", "content": json.dumps(user_prompt, ensure_ascii=True)},
+    ]
+
+
+def _post_devils_advocate_chat_completion(messages: list, model: str, base_url: str, api_key: str) -> str:
+    url = base_url.rstrip("/") + "/chat/completions"
+    payload = {
+        "model": model,
+        "messages": messages,
+        "temperature": 0,
+        "response_format": {"type": "json_object"},
+    }
+    def _send(raw_payload: dict) -> dict:
+        body = json.dumps(raw_payload).encode("utf-8")
+        req = request.Request(
+            url,
+            data=body,
+            method="POST",
+            headers={
+                "Authorization": f"Bearer {api_key}",
+                "Content-Type": "application/json",
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+            },
+        )
+        with request.urlopen(req, timeout=DEFAULT_DEVILS_ADVOCATE_TIMEOUT) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+
+    try:
+        response_data = _send(payload)
+    except error.HTTPError as exc:
+        details = exc.read().decode("utf-8", errors="replace")
+        maybe_response_format_issue = (
+            exc.code in (400, 422) and "response_format" in details.lower()
+        )
+        if maybe_response_format_issue:
+            retry_payload = dict(payload)
+            retry_payload.pop("response_format", None)
+            try:
+                response_data = _send(retry_payload)
+            except error.HTTPError as retry_exc:
+                retry_details = retry_exc.read().decode("utf-8", errors="replace")
+                raise RuntimeError(
+                    f"Devil's Advocate API HTTP {retry_exc.code}: {retry_details}"
+                ) from retry_exc
+            except error.URLError as retry_exc:
+                raise RuntimeError(f"Devil's Advocate API connection error: {retry_exc}") from retry_exc
+        else:
+            raise RuntimeError(f"Devil's Advocate API HTTP {exc.code}: {details}") from exc
+    except error.URLError as exc:
+        raise RuntimeError(f"Devil's Advocate API connection error: {exc}") from exc
+
+    try:
+        return response_data["choices"][0]["message"]["content"]
+    except (KeyError, IndexError, TypeError) as exc:
+        raise RuntimeError(f"Unexpected API response shape: {response_data}") from exc
+
+
+def _extract_devils_advocate_json_obj(text: str) -> Dict[str, Any]:
+    text = text.strip()
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        pass
+
+    start = text.find("{")
+    if start == -1:
+        raise ValueError("Model response did not contain JSON object.")
+
+    depth = 0
+    end = -1
+    for i in range(start, len(text)):
+        ch = text[i]
+        if ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                end = i
+                break
+    if end == -1:
+        raise ValueError("Could not find balanced JSON object in model response.")
+    return json.loads(text[start : end + 1])
+
+
+def _devils_advocate_as_string_list(value: Any) -> list:
+    if value is None:
+        return []
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, Iterable) and not isinstance(value, (dict, bytes, bytearray)):
+        out = []
+        for item in value:
+            if item is None:
+                continue
+            out.append(str(item))
+        return out
+    return [str(value)]
+
+
+def _normalize_devils_advocate_verdict(style: str, raw_style: Any, original_caption: str) -> dict:
+    raw_style = raw_style if isinstance(raw_style, dict) else {}
+    unsupported_claims = _devils_advocate_as_string_list(raw_style.get("unsupported_claims"))
+    issues = _devils_advocate_as_string_list(raw_style.get("issues"))
+
+    tone_raw = raw_style.get("tone_score", 1)
+    try:
+        tone_score = int(tone_raw)
+    except (TypeError, ValueError):
+        tone_score = 1
+    tone_score = min(5, max(1, tone_score))
+
+    factual_ok = bool(raw_style.get("factual_ok", len(unsupported_claims) == 0))
+    if unsupported_claims:
+        factual_ok = False
+
+    needs_regeneration = (not factual_ok) or tone_score < 4
+
+    corrected_caption = raw_style.get("corrected_caption", "").strip()
+    if not corrected_caption:
+        corrected_caption = original_caption
+
+    return {
+        "style": style,
+        "factual_ok": factual_ok,
+        "tone_score": tone_score,
+        "issues": issues,
+        "unsupported_claims": unsupported_claims,
+        "needs_regeneration": needs_regeneration,
+        "corrected_caption": corrected_caption
+    }
+
+
+def run_devils_advocate_pass(scene_brief: dict, captions: dict, model_client=None) -> dict:
+    """Critique all captions against the brief in one call; return per-style verdicts."""
+    if not isinstance(scene_brief, dict):
+        raise ValueError("scene_brief must be a dict")
+    if not isinstance(captions, dict) or not captions:
+        raise ValueError("captions must be a non-empty dict")
+
+    messages = _build_devils_advocate_messages(scene_brief=scene_brief, captions=captions)
+
+    if model_client is None:
+        content = _post_devils_advocate_chat_completion(
+            messages=messages,
+            model=DEFAULT_DEVILS_ADVOCATE_MODEL,
+            base_url=DEFAULT_DEVILS_ADVOCATE_BASE_URL,
+            api_key=_get_devils_advocate_api_key(),
+        )
+    else:
+        if not callable(model_client):
+            raise TypeError("model_client must be callable or None")
+        content = model_client(messages=messages, model=DEFAULT_DEVILS_ADVOCATE_MODEL)
+        if not isinstance(content, str):
+            content = json.dumps(content)
+
+    parsed = _extract_devils_advocate_json_obj(content)
+
+    styles = list(captions.keys())
+    for required in DEVILS_ADVOCATE_EXPECTED_STYLES:
+        if required in captions and required not in styles:
+            styles.append(required)
+
+    verdicts = {}
+    for style in styles:
+        verdicts[style] = _normalize_devils_advocate_verdict(style=style, raw_style=parsed.get(style), original_caption=captions.get(style, ""))
+
+    flagged_styles = [s for s, v in verdicts.items() if v["needs_regeneration"]]
+    return {
+        "verdicts": verdicts,
+        "flagged_styles": flagged_styles,
+        "raw_model_output": parsed,
+        "model": DEFAULT_DEVILS_ADVOCATE_MODEL,
+    }
+
+
 # ── Stage 1: VLM grounding ─────────────────────────────────────────────────────
 
 def build_scene_brief(fw_client: Fireworks, frame_paths: list, model: str) -> dict:
@@ -319,7 +569,7 @@ def strip_thinking(text: str) -> str:
     return paragraphs[-1].strip('"\' ')
 
 
-def generate_caption(api_key: str, caption_model: str, description: str, style_key: str, jokeability: str) -> str:
+def generate_caption(api_key: str, caption_model: str, description: str, style_key: str, jokeability: str, feedback: str = None) -> str:
     """Generate a styled caption via Fireworks REST API (thinking disabled)."""
     style_prompt = STYLE_PROMPTS.get(style_key)
     if not style_prompt:
@@ -330,11 +580,21 @@ def generate_caption(api_key: str, caption_model: str, description: str, style_k
         if jokeability != "medium" else ""
     )
 
+    feedback_note = ""
+    if feedback:
+        feedback_note = (
+            f"\n\n[Critique Feedback on previous attempt]:\n{feedback}\n"
+            f"Please revise the caption to correct these specific issues. Ensure that you do not "
+            f"make unsupported claims not grounded in the video scene, and align strictly with "
+            f"the requested style."
+        )
+
     prompt = (
         f"{style_prompt}\n\n"
         f"Video scene:\n{description}\n\n"
         f"Write a caption of 2-3 sentences as if you personally watched it. "
-        f"Never mention computer vision, models, detection, or uncertainty.{variety_note}\n\n"
+        f"Do not include any emojis in the caption. "
+        f"Never mention computer vision, models, detection, or uncertainty.{variety_note}{feedback_note}\n\n"
         f"Caption:"
     )
 
@@ -427,6 +687,25 @@ def process_task(task: dict, fw_client: Fireworks, vlm_model: str, caption_model
         for style in styles:
             print(f"[{task_id}] Captioning: {style}...")
             captions[style] = generate_caption(api_key, caption_model, description, style, jokeability)
+
+        # Stage 3 — Devil's Advocate QA check and correction
+        try:
+            print(f"[{task_id}] Running Devil's Advocate QA critique and correction...")
+            da_result = run_devils_advocate_pass(scene_brief=brief, captions=captions)
+            verdicts = da_result.get("verdicts", {})
+
+            for style in styles:
+                verdict = verdicts.get(style, {})
+                if verdict:
+                    corrected = verdict.get("corrected_caption")
+                    if corrected and corrected.strip() and corrected != captions.get(style):
+                        print(f"[{task_id}] Devil's Advocate corrected style '{style}':")
+                        print(f"  Old: {captions.get(style)}")
+                        print(f"  New: {corrected}")
+                        captions[style] = corrected
+            print(f"[{task_id}] Devil's Advocate pass and correction step completed.")
+        except Exception as qa_err:
+            print(f"[{task_id}] [Warning] Devil's Advocate QA check failed: {qa_err}. Retaining original captions.", file=sys.stderr)
 
     return {"task_id": task_id, "captions": captions}
 

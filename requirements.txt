@@ -1,4 +1,4 @@
-fireworks-ai
+
 opencv-python-headless
 pillow
 imagehash

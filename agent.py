@@ -3,7 +3,7 @@
 # Reads  /input/tasks.json   (or ./input/tasks.json for local dev)
 # Writes /output/results.json
 
-MAX_WORKERS = 3  # parallel tasks
+MAX_WORKERS = 5  # parallel tasks
 
 import os
 import sys
@@ -21,9 +21,8 @@ from PIL import Image
 import imagehash
 
 # ── Model defaults ─────────────────────────────────────────────────────────────
-DEFAULT_VLM_MODEL       = "accounts/fireworks/models/minimax-m3"                           # VLM: grounding (vision)
-DEFAULT_CAPTION_DEPLOY  = "accounts/sumeettummarmatti-uj/deployments/jhq9urao"             # Base Gemma deployment (addons enabled)
-DEFAULT_CAPTION_LORA    = "accounts/sumeettummarmatti-uj/models/ft-hh10pbhjkyluk"          # Fine-tuned LoRA adapter
+DEFAULT_VLM_MODEL      = "accounts/fireworks/models/minimax-m3"   # VLM: grounding + captioning (vision)
+DEFAULT_FALLBACK_MODEL = "accounts/fireworks/models/qwen3p7-plus"  # Fallback caption model
 GROQ_WHISPER_MODEL      = "whisper-large-v3"
 GROQ_BASE_URL           = "https://api.groq.com/openai/v1"
 FIREWORKS_BASE_URL      = "https://api.fireworks.ai/inference/v1/chat/completions"
@@ -31,7 +30,7 @@ FIREWORKS_BASE_URL      = "https://api.fireworks.ai/inference/v1/chat/completion
 IMAGE_MAX_SIDE     = 512
 JPEG_QUALITY       = 85
 REQUEST_TIMEOUT_S  = 90
-SCORE_THRESHOLD    = 0.6
+SCORE_THRESHOLD    = 0.75
 
 # ── Prompts ────────────────────────────────────────────────────────────────────
 
@@ -408,31 +407,25 @@ def build_scene_brief(api_key: str, frame_paths: list, vlm_model: str) -> dict:
 
 # ── Stage 2: Multi-style caption generation ────────────────────────────────────
 
-def generate_captions_batch(api_key: str, caption_deploy: str, caption_lora: str,
+def generate_captions_batch(api_key: str, vlm_model: str, fallback_model: str,
                              frame_paths: list, description: str, transcript: str,
                              jokeability: str, focus_styles: list = None) -> dict:
-    """Generate all 4 captions using fine-tuned Gemma LoRA addon."""
+    """Generate all 4 captions using VLM with visual frames for maximal accuracy."""
     prompt = build_caption_prompt(description, transcript, jokeability, focus_styles)
-    # System message: enforce JSON-only output (prevents markdown bullet fallback)
-    messages = [
-        {"role": "system", "content": "You are a video caption writer. Output ONLY a raw JSON object. Start your response with { and end with }. Do not write any analysis, bullet points, planning steps, or explanation before or after the JSON. The very first character of your response must be {."},
-        {"role": "user", "content": prompt}
-    ]
+    # Send both the rich text brief AND the actual visual frames to the VLM
+    content = [{"type": "text", "text": prompt}] + build_image_content(frame_paths)
+    messages = [{"role": "user", "content": content}]
 
-    for attempt in range(3):
+    for attempt, model in enumerate([vlm_model, vlm_model, fallback_model]):
         try:
-            print(f"  Caption generation (attempt {attempt + 1}, lora={caption_lora.split('/')[-1]})...")
-            raw = call_fireworks(
-                api_key, caption_deploy, messages,
-                max_tokens=8192, temperature=0.7,
-                lora_path=caption_lora
-            )
+            print(f"  Caption generation (attempt {attempt + 1}, model={model.split('/')[-1]})...")
+            raw = call_fireworks(api_key, model, messages, max_tokens=2048, temperature=0.7)
             parsed = try_parse_json(raw)
             if parsed:
                 parsed = {k.lower(): v for k, v in parsed.items()}
                 styles_needed = {"formal", "sarcastic", "humorous_tech", "humorous_non_tech"}
                 if styles_needed.issubset(parsed.keys()):
-                    # Reject placeholders: captions must be real sentences (>30 chars, not just '...')
+                    # Reject placeholders: captions must be real sentences (>30 chars)
                     if all(isinstance(parsed[s], str) and len(parsed[s].strip('.').strip()) > 30
                            for s in styles_needed):
                         STRIP_CHARS = '"' + "'"
@@ -448,6 +441,7 @@ def generate_captions_batch(api_key: str, caption_deploy: str, caption_lora: str
                 time.sleep(2 ** attempt)
 
     raise ValueError("Caption generation failed after all retries.")
+
 
 
 # ── Stage 3: Self-evaluation & Regeneration ────────────────────────────────────
@@ -490,7 +484,7 @@ def empty_captions(reason: str) -> dict:
     return {"formal": msg, "sarcastic": msg, "humorous_tech": msg, "humorous_non_tech": msg}
 
 
-def process_task(task: dict, vlm_model: str, caption_deploy: str, caption_lora: str,
+def process_task(task: dict, vlm_model: str, fallback_model: str,
                  api_key: str, groq_key: str) -> dict:
     task_id   = task.get("task_id")
     video_url = task.get("video_url")
@@ -513,7 +507,7 @@ def process_task(task: dict, vlm_model: str, caption_deploy: str, caption_lora: 
 
         # ── Extract keyframes ──
         duration   = get_video_duration(str(video_path))
-        num_frames = min(6, max(4, int(round(duration / 20))))
+        num_frames = min(12, max(4, int(round(duration / 10))))  # 1 frame per 10s, max 12
         frame_dir  = temp_path / "frames"
         frames     = extract_keyframes(str(video_path), frame_dir, num_frames)
 
@@ -548,9 +542,9 @@ def process_task(task: dict, vlm_model: str, caption_deploy: str, caption_lora: 
             f"{timeline_note}"
         )
 
-        # ── Stage 2: Generate all 4 captions using fine-tuned Gemma LoRA ──
+        # ── Stage 2: Generate all 4 captions using VLM with visual frames ──
         captions = generate_captions_batch(
-            api_key, caption_deploy, caption_lora,
+            api_key, vlm_model, fallback_model,
             frames, description, transcript, jokeability
         )
         print(f"  [{task_id}] Captions generated.")
@@ -573,7 +567,7 @@ def process_task(task: dict, vlm_model: str, caption_deploy: str, caption_lora: 
             if weak_styles:
                 try:
                     improved = generate_captions_batch(
-                        api_key, caption_deploy, caption_lora,
+                        api_key, vlm_model, fallback_model,
                         frames, description, transcript, jokeability,
                         focus_styles=weak_styles
                     )
@@ -622,12 +616,10 @@ def main():
 
     groq_key       = os.environ.get("GROQ_API_KEY", "")
     vlm_model      = os.environ.get("VLM_MODEL", DEFAULT_VLM_MODEL)
-    caption_deploy = os.environ.get("CAPTION_DEPLOY", DEFAULT_CAPTION_DEPLOY)
-    caption_lora   = os.environ.get("CAPTION_LORA", DEFAULT_CAPTION_LORA)
+    fallback_model = os.environ.get("FALLBACK_MODEL", DEFAULT_FALLBACK_MODEL)
 
     print(f"VLM model      : {vlm_model}")
-    print(f"Caption deploy : {caption_deploy.split('/')[-1]}")
-    print(f"Caption LoRA   : {caption_lora.split('/')[-1]}")
+    print(f"Fallback model : {fallback_model.split('/')[-1]}")
     print(f"Groq Whisper   : {'enabled' if groq_key else 'disabled (no GROQ_API_KEY)'}")
     print(f"Tasks          : {len(tasks)}")
 
@@ -635,7 +627,7 @@ def main():
 
     with ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
         future_to_task = {
-            executor.submit(process_task, task, vlm_model, caption_deploy, caption_lora, api_key, groq_key): task
+            executor.submit(process_task, task, vlm_model, fallback_model, api_key, groq_key): task
             for task in tasks
         }
         for future in as_completed(future_to_task):

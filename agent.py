@@ -26,6 +26,8 @@ DEFAULT_FALLBACK_MODEL = "accounts/fireworks/models/qwen3p7-plus"         # fall
 GROQ_WHISPER_MODEL     = "whisper-large-v3"
 GROQ_BASE_URL          = "https://api.groq.com/openai/v1"
 FIREWORKS_BASE_URL     = "https://api.fireworks.ai/inference/v1/chat/completions"
+GEMINI_BASE_URL        = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+DEFAULT_TEXT_MODEL     = "gemma-4-31b-it"
 
 IMAGE_MAX_SIDE     = 512
 JPEG_QUALITY       = 85
@@ -287,9 +289,21 @@ def try_parse_json(raw: str) -> dict | None:
     return None
 
 
-def call_fireworks(api_key: str, model: str, messages: list,
-                   max_tokens: int = 2048, temperature: float = 0.7,
-                   json_mode: bool = False) -> str | None:
+def get_key_for_model(model: str, default_key: str) -> str:
+    if "gemma-4" in model or "gemini" in model:
+        return os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY") or default_key
+    return os.environ.get("FIREWORKS_API_KEY") or os.environ.get("VLM_API_KEY") or default_key
+
+
+def call_llm(base_url: str, api_key: str, model: str, messages: list,
+             max_tokens: int = 2048, temperature: float = 0.7,
+             json_mode: bool = False) -> str | None:
+    api_key = get_key_for_model(model, api_key)
+    if "gemma-4" in model or "gemini" in model:
+        base_url = GEMINI_BASE_URL
+    else:
+        base_url = FIREWORKS_BASE_URL
+
     payload = {
         "model": model,
         "messages": messages,
@@ -300,13 +314,19 @@ def call_fireworks(api_key: str, model: str, messages: list,
         payload["response_format"] = {"type": "json_object"}
 
     resp = requests.post(
-        FIREWORKS_BASE_URL,
+        base_url,
         headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
         json=payload,
         timeout=REQUEST_TIMEOUT_S,
     )
     resp.raise_for_status()
     return resp.json()["choices"][0]["message"]["content"]
+
+
+def call_fireworks(api_key: str, model: str, messages: list,
+                    max_tokens: int = 2048, temperature: float = 0.7,
+                    json_mode: bool = False) -> str | None:
+    return call_llm("", api_key, model, messages, max_tokens, temperature, json_mode)
 
 
 # ── Stage 1: VLM Grounding ────────────────────────────────────────────────────
@@ -405,7 +425,7 @@ def empty_captions(reason: str) -> dict:
     return {"formal": msg, "sarcastic": msg, "humorous_tech": msg, "humorous_non_tech": msg}
 
 
-def process_task(task: dict, vlm_model: str, fallback_model: str,
+def process_task(task: dict, vlm_model: str, fallback_model: str, text_model: str,
                  api_key: str, groq_key: str) -> dict:
     task_id   = task.get("task_id")
     video_url = task.get("video_url")
@@ -459,7 +479,7 @@ def process_task(task: dict, vlm_model: str, fallback_model: str,
 
         # ── Stage 2: Generate all 4 captions in one call ──
         captions = generate_captions_batch(
-            api_key, vlm_model, fallback_model,
+            api_key, text_model, fallback_model,
             frames, description, transcript, jokeability
         )
         print(f"  [{task_id}] Captions generated.")
@@ -482,7 +502,7 @@ def process_task(task: dict, vlm_model: str, fallback_model: str,
             if weak_styles:
                 try:
                     improved = generate_captions_batch(
-                        api_key, vlm_model, fallback_model,
+                        api_key, text_model, fallback_model,
                         frames, description, transcript, jokeability,
                         focus_styles=weak_styles
                     )
@@ -524,17 +544,19 @@ def main():
     with open(input_file) as f:
         tasks = json.load(f)
 
-    api_key = os.environ.get("VLM_API_KEY")
+    api_key = os.environ.get("VLM_API_KEY") or os.environ.get("FIREWORKS_API_KEY") or os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
     if not api_key:
-        print("[Fatal] VLM_API_KEY is not set!", file=sys.stderr)
+        print("[Fatal] API key is not set!", file=sys.stderr)
         sys.exit(1)
 
     groq_key      = os.environ.get("GROQ_API_KEY", "")
-    vlm_model     = os.environ.get("VLM_MODEL", DEFAULT_VLM_MODEL)
+    vlm_model      = os.environ.get("VLM_MODEL", DEFAULT_VLM_MODEL)
     fallback_model = os.environ.get("FALLBACK_MODEL", DEFAULT_FALLBACK_MODEL)
+    text_model     = os.environ.get("TEXT_MODEL", DEFAULT_TEXT_MODEL)
 
     print(f"VLM model      : {vlm_model}")
     print(f"Fallback model : {fallback_model}")
+    print(f"Text model     : {text_model}")
     print(f"Groq Whisper   : {'enabled' if groq_key else 'disabled (no GROQ_API_KEY)'}")
     print(f"Tasks          : {len(tasks)}")
 
@@ -542,7 +564,7 @@ def main():
 
     with ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
         future_to_task = {
-            executor.submit(process_task, task, vlm_model, fallback_model, api_key, groq_key): task
+            executor.submit(process_task, task, vlm_model, fallback_model, text_model, api_key, groq_key): task
             for task in tasks
         }
         for future in as_completed(future_to_task):

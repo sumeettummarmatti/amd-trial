@@ -113,7 +113,6 @@ STRICT RULES:
 - Each caption must reference the specific content of THIS clip. Do NOT use the example sentences above.
 - Never mention computer vision, AI, models, detection, or uncertainty.
 - Output ONLY valid JSON, nothing else. No markdown fences, no explanation, no reasoning.
-- Do not output any <thought> tags, <thought> blocks, or thinking process. Begin your response directly with the opening curly brace '{'.
 - JSON must exactly match this structure:
 {{"formal": "...", "sarcastic": "...", "humorous_tech": "...", "humorous_non_tech": "..."}}
 """
@@ -274,9 +273,6 @@ def try_parse_json(raw: str) -> dict | None:
     if not raw:
         return None
     text = raw.strip()
-    # Strip any <thought>...</thought> or <think>...</think> blocks
-    text = re.sub(r"<thought>.*?</thought>", "", text, flags=re.DOTALL)
-    text = re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL)
     # Strip markdown fences
     text = re.sub(r"^```(?:json)?\s*", "", text)
     text = re.sub(r"\s*```$", "", text)
@@ -363,7 +359,10 @@ def generate_captions_batch(api_key: str, vlm_model: str, fallback_model: str,
                              jokeability: str, focus_styles: list = None) -> dict:
     """Generate all 4 captions in a single call using the VLM with visual context."""
     prompt = build_caption_prompt(description, transcript, jokeability, focus_styles)
-    content = [{"type": "text", "text": prompt}] + build_image_content(frame_paths)
+    if "gemma-4" in vlm_model or "gemini" in vlm_model:
+        content = [{"type": "text", "text": prompt}]
+    else:
+        content = [{"type": "text", "text": prompt}] + build_image_content(frame_paths)
     messages = [{"role": "user", "content": content}]
 
     for attempt, model in enumerate([vlm_model, vlm_model, fallback_model]):

@@ -30,7 +30,7 @@ FIREWORKS_BASE_URL     = "https://api.fireworks.ai/inference/v1/chat/completions
 IMAGE_MAX_SIDE     = 512
 JPEG_QUALITY       = 85
 REQUEST_TIMEOUT_S  = 90
-SCORE_THRESHOLD    = 0.6
+SCORE_THRESHOLD    = 0.85
 
 # ── Prompts ────────────────────────────────────────────────────────────────────
 
@@ -97,14 +97,11 @@ Generate ONE caption for EACH of these 4 styles, grounded in the SPECIFIC scene 
 1. formal — Professional, objective, factual. Example style (unrelated content, for tone only):
    "The subject proceeds through the marked route without deviation."
 
-2. sarcastic — Dry, ironic, lightly mocking, grounded in the specific action. Example style:
-   "The pigeon surveys its kingdom of one park bench with the confidence of a landlord."
+2. sarcastic — Dry, ironic, lightly mocking, commenting on the specific actions or absurdities of the scene. Make it feel genuinely witty, pointing out the contrast between expectation and mundane reality (e.g. mocking a tiny kitten acting like a fierce predator, or drivers moving in rush hour with extreme urgency just to stop at a red light). Do NOT use generic sarcasm.
 
-3. humorous_tech — Funny with technology/programming references or metaphors. Example style:
-   "404: graceful landing not found."
+3. humorous_tech — Funny with technology/programming references or metaphors. Avoid generic and overused cliches like '404 error', 'API key', 'debugging', 'rebooting', 'segfault', or 'loading bar' unless they fit perfectly. Instead, use clever, contextual system engineering, networking, or developer metaphors directly mapping the visual actions in the scene to software architecture, data structures, or code logic (e.g. mapping traffic lights/rules to mutexes/locks/state machines, animals moving to recursion or asynchronous threads, physical queues to FIFO stacks, or structural features to API endpoints/UI layouts).
 
-4. humorous_non_tech — Funny, everyday humour, NO technical jargon, relatable. Example style:
-   "Confidence level: main character. Execution level: blooper reel."
+4. humorous_non_tech — Funny, everyday relatable humor. DO NOT use any technical, coding, or programming jargon. Focus on funny human (or animal) thoughts, physical comedy, relatable daily struggles, or humorous comparisons (e.g. comparing a cat's behavior to an hourly supervisor, or traffic to a slow-motion dance).
 
 STRICT RULES:
 - Write 2-3 sentences per caption.
@@ -428,7 +425,7 @@ def process_task(task: dict, vlm_model: str, fallback_model: str,
 
         # ── Extract keyframes ──
         duration   = get_video_duration(str(video_path))
-        num_frames = min(6, max(4, int(round(duration / 20))))
+        num_frames = min(12, max(6, int(round(duration / 10))))
         frame_dir  = temp_path / "frames"
         frames     = extract_keyframes(str(video_path), frame_dir, num_frames)
 

@@ -1,12 +1,12 @@
 [
   {
-    "task_id": "v1",
+    "task_id": "stress",
+    "video_url": "./input/stress.mp4",
+    "styles": ["formal", "sarcastic", "humorous_tech", "humorous_non_tech"]
+  },
+  {
+    "task_id": "cat",
     "video_url": "https://storage.googleapis.com/amd-hackathon-clips/13825391-uhd_3840_2160_30fps.mp4",
-    "styles": [
-      "formal",
-      "sarcastic",
-      "humorous_tech",
-      "humorous_non_tech"
-    ]
+    "styles": ["formal", "sarcastic", "humorous_tech", "humorous_non_tech"]
   }
 ]

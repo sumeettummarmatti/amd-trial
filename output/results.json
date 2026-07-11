@@ -1,11 +1,20 @@
 [
   {
-    "task_id": "v1",
+    "task_id": "stress",
     "captions": {
-      "formal": "An orange kitten sits among the green foliage in a sunlit garden, observing its surroundings. The young feline then walks forward along the dirt path, approaching the camera with steady, deliberate steps. Warm natural sunlight filters through the tree branches, illuminating the scene.",
-      "sarcastic": "Behold the mighty explorer, bravely venturing three steps from its hiding spot like it's conquering uncharted territory. The kitten approaches the camera with the swagger of a creature who just discovered humans are easily impressed. Truly groundbreaking stuff for a Tuesday in the garden.",
-      "humorous_tech": "Initializing kitten.exe with full stealth mode engaged among the foliage. The feline then executes walk_forward.exe and approaches the lens with maximum curiosity bandwidth allocated. Motion sensors confirm: signal is adorable and approaching at high resolution.",
-      "humorous_non_tech": "This little orange fluffball missed the memo about personal space and is now requesting snacks up close and personal. Just sitting in the bushes like a tiny lion surveying its dirt-floor kingdom. Move over, garden gnomes — there's a new boss in town."
+      "formal": "As twilight descends over the urban intersection, the traffic signals transition from red to green, facilitating the movement of a yellow compact hatchback and a dark sedan. Amidst the warm glow of street lamps and the McDonald's 'M' logo, a motorcyclist in a bright yellow jacket navigates the foreground. The routine flow of evening commuters continues uninterrupted under the deep blue sky.",
+      "sarcastic": "Watching a yellow compact hatchback navigate a standard intersection is truly the peak of high-octane adrenaline. I'm sure the person in the dark hooded jacket is just standing there, deeply moved by the cinematic glory of a dark sedan passing through a green light. Even the McDonald's 'M' logo seems to be sighing at the sheer excitement of it all.",
+      "humorous_tech": "The traffic light controller successfully pushed a hotfix, transitioning the intersection's state from red to green. The yellow compact hatchback and dark sedan execute their movement commands with perfect synchronization, while the motorcyclist in the bright yellow jacket functions as a high-priority interrupt in the foreground. Even the McDonald's 'M' logo remains a constant, non-volatile variable in this evening deployment.",
+      "humorous_non_tech": "The person in the dark hooded jacket is clearly having a deep, existential crisis while waiting for the red light to change. Meanwhile, the motorcyclist in the bright yellow jacket is operating with the unearned confidence of someone who thinks they're in an action movie. Even the yellow compact hatchback seems to be in a hurry to get nowhere fast."
+    }
+  },
+  {
+    "task_id": "cat",
+    "captions": {
+      "formal": "Amidst the dappled sunlight and green foliage, a small orange tabby kitten with a white chest pauses to observe its surroundings. The feline then initiates a deliberate approach toward the lens, lifting a white paw with measured grace.",
+      "sarcastic": "Truly, a terrifying force of nature; this orange tabby kitten is clearly planning to conquer the bare dirt ground one tiny, uncoordinated step at a time. The way it lifts that white paw is nothing short of a masterclass in tactical intimidation.",
+      "humorous_tech": "The orange tabby kitten has successfully initialized its movement subroutine, navigating the dappled sunlight without any segmentation faults. It appears to be performing a manual hardware check by lifting its white paw to ensure the approach command is fully compiled.",
+      "humorous_non_tech": "This orange tabby kitten is walking toward the camera with the unearned confidence of a toddler who just realized they're the center of attention. With its tiny white paws and upright tail, it is clearly ready to demand snacks immediately."
     }
   }
 ]

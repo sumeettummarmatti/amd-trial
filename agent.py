@@ -21,11 +21,12 @@ from PIL import Image
 import imagehash
 
 # ── Model defaults ─────────────────────────────────────────────────────────────
-DEFAULT_VLM_MODEL      = "accounts/fireworks/models/minimax-m3"          # VLM: grounding + captioning
-DEFAULT_FALLBACK_MODEL = "accounts/fireworks/models/qwen3p7-plus"         # fallback
-GROQ_WHISPER_MODEL     = "whisper-large-v3"
-GROQ_BASE_URL          = "https://api.groq.com/openai/v1"
-FIREWORKS_BASE_URL     = "https://api.fireworks.ai/inference/v1/chat/completions"
+DEFAULT_VLM_MODEL       = "accounts/fireworks/models/minimax-m3"                           # VLM: grounding (vision)
+DEFAULT_CAPTION_DEPLOY  = "accounts/sumeettummarmatti-uj/deployments/jhq9urao"             # Base Gemma deployment (addons enabled)
+DEFAULT_CAPTION_LORA    = "accounts/sumeettummarmatti-uj/models/ft-hh10pbhjkyluk"          # Fine-tuned LoRA adapter
+GROQ_WHISPER_MODEL      = "whisper-large-v3"
+GROQ_BASE_URL           = "https://api.groq.com/openai/v1"
+FIREWORKS_BASE_URL      = "https://api.fireworks.ai/inference/v1/chat/completions"
 
 IMAGE_MAX_SIDE     = 512
 JPEG_QUALITY       = 85
@@ -41,24 +42,29 @@ sampled from a short video clip, in chronological order.
 Describe ONLY what is visually observable. Do not speculate, do not add humor, \
 do not add opinion, do not infer anything not directly visible in the frames.
 
+Be MAXIMALLY SPECIFIC. Use exact, concrete nouns and adjectives:
+- For people: describe clothing colors, items worn, hair color, body position.
+- For animals: describe species, coat color, size, posture.
+- For objects: describe exact brand names if visible, colors, sizes, positions.
+- For settings: describe specific architectural features, signage, vegetation types, lighting quality.
+- Avoid vague words like 'person', 'vehicle', 'building' — always add a specific qualifier.
+
 Respond with ONLY a single valid JSON object, no markdown fences, no extra text, \
 matching exactly this schema:
 
 {
-  "setting": "<string: where this takes place>",
-  "subjects": ["<string: each distinct subject/person/animal/object of note>"],
-  "key_actions": ["<string: each distinct observable action>"],
-  "on_screen_text": ["<string: any visible text, or empty list if none>"],
-  "mood_cues": ["<string: observable visual mood cues, e.g. lighting, color, pace>"],
+  "setting": "<string: highly specific location with concrete visual details>",
+  "subjects": ["<string: each subject with specific color/clothing/species/size detail>"],
+  "key_actions": ["<string: each distinct observable action with specific detail>"],
+  "on_screen_text": ["<string: any visible text, logos, signs — exact text if readable, or empty list>"],
+  "mood_cues": ["<string: observable visual mood cues, e.g. lighting, color palette, pace>"],
   "jokeability": "<one of exactly: low, medium, high>",
-  "timeline": [{"t": <float seconds, use frame index as proxy>, "event": "<string>"}]
+  "timeline": [{"t": <float seconds, use frame index as proxy>, "event": "<string: specific event>"}]
 }
 
 For "jokeability": rate how appropriate lighthearted humor would be:
-- "low": genuinely emotional, serious, or high-stakes content (grief, danger, hardship). \
-Do NOT default to "low" just because a scene is quiet or calm.
-- "medium": ordinary, functional, observational content with no strong emotion \
-(routine commuting, working, walking, typical weather).
+- "low": ONLY use this for content depicting genuine tragedy, physical danger, death, grief, or serious human suffering. Do NOT use "low" for ordinary calm, quiet, or routine scenes.
+- "medium": any ordinary scene — traffic, commuting, walking, working, animals behaving normally, weather, food, everyday activities. This is the DEFAULT for most clips.
 - "high": visible physical comedy, unexpected mishap, absurd contrast, or inherently \
 silly framing — e.g. an animal stumbling, someone tripping, a comedic near-miss, \
 an odd visual juxtaposition.
@@ -66,14 +72,79 @@ an odd visual juxtaposition.
 Respond with the JSON object only.
 """
 
+STYLE_PROMPTS = {
+    "formal": (
+        "Write a formal, professional, objective caption — the tone of a nature "
+        "documentary narrator or a news report, not a dry list of facts. Reference at "
+        "least one specific subject or action from the scene directly. Use precise, "
+        "elevated vocabulary. Avoid filler phrases like 'in this video' or 'we can "
+        "see'. Vary sentence structure across captions rather than always starting "
+        "with the subject. Example of this WRITING STYLE only (unrelated content — do "
+        "not reuse or reference this sentence, it exists only to show you the tone): "
+        "'The subject proceeds through the marked route without deviation, indifferent "
+        "to the activity unfolding around it.'"
+    ),
+    "sarcastic": (
+        "Write a genuinely sarcastic caption. Be opinionated, witty, and creatively "
+        "mock or praise what is happening in the scene with clear ironic intent. Feel "
+        "free to exaggerate, overreact, invent humorous motivations, make playful "
+        "assumptions, or add ironic commentary AS LONG AS it remains consistent with "
+        "what is visibly happening. Use dry wit, unexpected comparisons, or deadpan "
+        "observations instead of generic sarcasm. The joke should feel original and "
+        "have personality rather than following a predictable template. Do not mention "
+        "that you are describing a video or narrating what you watched. Avoid "
+        "explaining the joke. Every caption should sound like it was written by a "
+        "different comedian. Example of this WRITING STYLE only (unrelated content — "
+        "do not reuse or reference this sentence, it exists only to show you the "
+        "tone): 'Ah yes, exactly the level of decision-making history will remember.'"
+    ),
+    "humorous_tech": (
+        "Write a funny caption using technology, programming, AI, gaming, networking, "
+        "cybersecurity, cloud computing, DevOps, or computer science references as "
+        "the MAIN source of humor. Turn the scene into a software bug, Git commit, "
+        "API failure, compiler error, kernel panic, cache miss, AI "
+        "hallucination, SQL query, Docker container, Kubernetes pod, memory "
+        "leak, segmentation fault, DNS issue, CI/CD pipeline failure, GPU OOM error, Linux "
+        "command, git commit, or another clever tech metaphor whenever it fits naturally. "
+        "BANNED — never use these overused generic tech words: 'race condition', 'blocking', "
+        "'latency', 'packets', 'state machine', 'minimal latency', 'protocol', 'throughput'. "
+        "The technology reference should be INVENTIVE and scene-specific, not a stock "
+        "tech phrase. IMPORTANT: if the scene has no natural tech angle "
+        "(e.g. nature, weather, food, a quiet outdoor moment), do not force a "
+        "computing metaphor onto it — instead find humor in the scene through the lens "
+        "of an engineer's mindset: obsessive precision, debugging logic, systems "
+        "thinking, or treating the natural world like it's misbehaving software. This "
+        "should feel clever, not shoehorned. Do not mention that you are describing a "
+        "video or narrating what you watched. Every caption should feel unique and "
+        "written for people who enjoy technology humor. Example of this WRITING STYLE "
+        "only (unrelated content — do not reuse or reference this sentence, it exists "
+        "only to show you the tone): 'Merge request denied: gravity found unresolved "
+        "conflicts.'"
+    ),
+    "humorous_non_tech": (
+        "Write a funny, everyday-humor caption — no technical jargon, relatable and "
+        "light-hearted, grounded in the SPECIFIC action described. Find humor in "
+        "relatable human (or animal) behavior, exaggerated inner monologue, or an "
+        "absurd comparison to everyday life — not just a generic pun. The joke should "
+        "feel like something a witty friend would say while watching, not a "
+        "stand-up one-liner bolted onto the scene. Do not open with 'I watched' or "
+        "similar framing — describe the scene directly. Vary the comedic angle across "
+        "captions: sometimes exaggerated inner monologue, sometimes a wry observation, "
+        "sometimes an absurd comparison. Example of this WRITING STYLE only (unrelated "
+        "content — do not reuse or reference this sentence, it exists only to show "
+        "you the tone): 'This dog treats every leaf like a personal betrayal.'"
+    ),
+}
+
+
 def build_caption_prompt(description: str, transcript: str, jokeability: str,
                           focus_styles: list = None) -> str:
     transcript_section = ""
     if transcript and transcript.strip():
-        transcript_section = f"""
-Audio transcript from the clip (may include dialogue, ambient sounds):
-\"{transcript.strip()}\"
-"""
+        transcript_section = (
+            f"\nAudio transcript from the clip (may include dialogue, ambient sounds):"
+            f"\n\"{transcript.strip()}\"\n"
+        )
 
     focus_note = ""
     if focus_styles:
@@ -82,8 +153,12 @@ Audio transcript from the clip (may include dialogue, ambient sounds):
     jokeability_note = ""
     if jokeability == "high":
         jokeability_note = "\nNote: This clip has HIGH jokeability — lean into the humor for sarcastic and humorous styles.\n"
-    elif jokeability == "low":
-        jokeability_note = "\nNote: This clip has LOW jokeability — keep sarcasm subtle, don't trivialize serious content.\n"
+    # Note: no suppression for 'low' — all scenes support sarcasm and humor; style prompts handle tone.
+
+    style_instructions = "\n".join(
+        f"{i+1}. {style}\n   {STYLE_PROMPTS[style]}"
+        for i, style in enumerate(["formal", "sarcastic", "humorous_tech", "humorous_non_tech"])
+    )
 
     return f"""You are writing video captions for a short clip. You have been given:
 1. A structured scene description (from a visual analysis of keyframes).
@@ -92,25 +167,16 @@ Audio transcript from the clip (may include dialogue, ambient sounds):
 Scene description:
 {description}
 {transcript_section}{jokeability_note}{focus_note}
-Generate ONE caption for EACH of these 4 styles, grounded in the SPECIFIC scene above:
+Generate ONE caption for EACH of these 4 styles, grounded in the SPECIFIC scene above.
+Write 2-3 sentences per caption.
+IMPORTANT: Name the specific subjects, objects, and locations from the scene description by their exact details (e.g. "the person in the dark hooded jacket", "the yellow compact car", "the McDonald's sign", "the orange tabby kitten"). Do NOT use generic terms like "a person", "a car", or "the animal".
 
-1. formal — Professional, objective, factual. Example style (unrelated content, for tone only):
-   "The subject proceeds through the marked route without deviation."
-
-2. sarcastic — Dry, ironic, lightly mocking, grounded in the specific action. Example style:
-   "The pigeon surveys its kingdom of one park bench with the confidence of a landlord."
-
-3. humorous_tech — Funny with technology/programming references or metaphors. Example style:
-   "404: graceful landing not found."
-
-4. humorous_non_tech — Funny, everyday humour, NO technical jargon, relatable. Example style:
-   "Confidence level: main character. Execution level: blooper reel."
+{style_instructions}
 
 STRICT RULES:
-- Write 2-3 sentences per caption.
-- Each caption must reference the specific content of THIS clip. Do NOT use the example sentences above.
+- Each caption MUST use at least 2–3 SPECIFIC concrete nouns or details from the scene description above (e.g. exact animal species + color, visible brand name, clothing color, specific action). Generic phrases like "urban landscape," "commuters," or "city lights" are NOT acceptable alone — anchor them with a specific detail from the brief.
 - Never mention computer vision, AI, models, detection, or uncertainty.
-- Output ONLY valid JSON, nothing else. No markdown fences, no explanation, no reasoning.
+- Output ONLY valid JSON, nothing else. No markdown fences, no explanation, no reasoning text.
 - JSON must exactly match this structure:
 {{"formal": "...", "sarcastic": "...", "humorous_tech": "...", "humorous_non_tech": "..."}}
 """
@@ -289,7 +355,7 @@ def try_parse_json(raw: str) -> dict | None:
 
 def call_fireworks(api_key: str, model: str, messages: list,
                    max_tokens: int = 2048, temperature: float = 0.7,
-                   json_mode: bool = False) -> str | None:
+                   json_mode: bool = False, lora_path: str = None) -> str | None:
     payload = {
         "model": model,
         "messages": messages,
@@ -298,6 +364,8 @@ def call_fireworks(api_key: str, model: str, messages: list,
     }
     if json_mode:
         payload["response_format"] = {"type": "json_object"}
+    if lora_path:
+        payload["lora_path"] = lora_path
 
     resp = requests.post(
         FIREWORKS_BASE_URL,
@@ -306,17 +374,23 @@ def call_fireworks(api_key: str, model: str, messages: list,
         timeout=REQUEST_TIMEOUT_S,
     )
     resp.raise_for_status()
-    return resp.json()["choices"][0]["message"]["content"]
+    msg = resp.json()["choices"][0]["message"]
+    # Thinking models: content may be null; real output is in reasoning_content.
+    # Extract whichever field has the JSON we need.
+    content = msg.get("content") or ""
+    reasoning = msg.get("reasoning_content") or ""
+    # Prefer content if non-empty, otherwise fall back to reasoning_content
+    return content if content.strip() else reasoning
 
 
 # ── Stage 1: VLM Grounding ────────────────────────────────────────────────────
 
-def build_scene_brief(api_key: str, frame_paths: list, vlm_model: str, fallback_model: str) -> dict:
-    """Send keyframes to VLM and return structured scene brief. Retries with fallback."""
+def build_scene_brief(api_key: str, frame_paths: list, vlm_model: str) -> dict:
+    """Send keyframes to VLM and return structured scene brief."""
     content = [{"type": "text", "text": GROUNDING_PROMPT}] + build_image_content(frame_paths)
     messages = [{"role": "user", "content": content}]
 
-    for attempt, model in enumerate([vlm_model, vlm_model, fallback_model]):
+    for attempt, model in enumerate([vlm_model, vlm_model, vlm_model]):
         try:
             print(f"  VLM grounding (attempt {attempt + 1}, model={model.split('/')[-1]})...")
             raw = call_fireworks(api_key, model, messages, max_tokens=1024, temperature=0)
@@ -334,28 +408,39 @@ def build_scene_brief(api_key: str, frame_paths: list, vlm_model: str, fallback_
 
 # ── Stage 2: Multi-style caption generation ────────────────────────────────────
 
-def generate_captions_batch(api_key: str, vlm_model: str, fallback_model: str,
+def generate_captions_batch(api_key: str, caption_deploy: str, caption_lora: str,
                              frame_paths: list, description: str, transcript: str,
                              jokeability: str, focus_styles: list = None) -> dict:
-    """Generate all 4 captions in a single call using the VLM with visual context."""
+    """Generate all 4 captions using fine-tuned Gemma LoRA addon."""
     prompt = build_caption_prompt(description, transcript, jokeability, focus_styles)
-    content = [{"type": "text", "text": prompt}] + build_image_content(frame_paths)
-    messages = [{"role": "user", "content": content}]
+    # System message: enforce JSON-only output (prevents markdown bullet fallback)
+    messages = [
+        {"role": "system", "content": "You are a video caption writer. Output ONLY a raw JSON object. Start your response with { and end with }. Do not write any analysis, bullet points, planning steps, or explanation before or after the JSON. The very first character of your response must be {."},
+        {"role": "user", "content": prompt}
+    ]
 
-    for attempt, model in enumerate([vlm_model, vlm_model, fallback_model]):
+    for attempt in range(3):
         try:
-            print(f"  Caption generation (attempt {attempt + 1}, model={model.split('/')[-1]})...")
-            raw = call_fireworks(api_key, model, messages, max_tokens=2048, temperature=0.7)
+            print(f"  Caption generation (attempt {attempt + 1}, lora={caption_lora.split('/')[-1]})...")
+            raw = call_fireworks(
+                api_key, caption_deploy, messages,
+                max_tokens=8192, temperature=0.7,
+                lora_path=caption_lora
+            )
             parsed = try_parse_json(raw)
             if parsed:
-                # Normalize keys
                 parsed = {k.lower(): v for k, v in parsed.items()}
                 styles_needed = {"formal", "sarcastic", "humorous_tech", "humorous_non_tech"}
                 if styles_needed.issubset(parsed.keys()):
-                    # Clean up each caption value
-                    for s in styles_needed:
-                        parsed[s] = parsed[s].strip().strip('"\'')
-                    return parsed
+                    # Reject placeholders: captions must be real sentences (>30 chars, not just '...')
+                    if all(isinstance(parsed[s], str) and len(parsed[s].strip('.').strip()) > 30
+                           for s in styles_needed):
+                        STRIP_CHARS = '"' + "'"
+                        for s in styles_needed:
+                            parsed[s] = parsed[s].strip().strip(STRIP_CHARS)
+                        return parsed
+                    print(f"  [Warning] Placeholder captions detected — retrying...")
+                    continue
             print(f"  [Warning] Caption parse incomplete: {str(raw)[:300]}")
         except Exception as e:
             print(f"  [Warning] Caption attempt {attempt + 1} failed: {e}")
@@ -405,7 +490,7 @@ def empty_captions(reason: str) -> dict:
     return {"formal": msg, "sarcastic": msg, "humorous_tech": msg, "humorous_non_tech": msg}
 
 
-def process_task(task: dict, vlm_model: str, fallback_model: str,
+def process_task(task: dict, vlm_model: str, caption_deploy: str, caption_lora: str,
                  api_key: str, groq_key: str) -> dict:
     task_id   = task.get("task_id")
     video_url = task.get("video_url")
@@ -442,24 +527,30 @@ def process_task(task: dict, vlm_model: str, fallback_model: str,
         transcript = transcribe_audio(audio_path, groq_key)
 
         # ── Stage 1: VLM Grounding ──
-        brief       = build_scene_brief(api_key, frames, vlm_model, fallback_model)
+        brief       = build_scene_brief(api_key, frames, vlm_model)
         jokeability = brief.get("jokeability", "medium")
-        print(f"  [{task_id}] Setting: {brief.get('setting')} | jokeability={jokeability}")
+        print(f"  [{task_id}] Setting: {brief.get('setting', '')[:80]} | jokeability={jokeability}")
 
-        # Build rich description for captioning
+        # Build rich description — include ALL brief fields including timeline
         on_screen = brief.get("on_screen_text", [])
-        text_note = f"\nVisible text on screen: {', '.join(on_screen)}" if on_screen else ""
+        timeline  = brief.get("timeline", [])
+        text_note = f"\nVisible text/signage on screen: {', '.join(on_screen)}" if on_screen else ""
+        timeline_note = ""
+        if timeline:
+            events = "; ".join(f"t={e.get('t', '?')}s: {e.get('event', '')}" for e in timeline)
+            timeline_note = f"\nTimeline of events: {events}"
         description = (
             f"Setting: {brief.get('setting', 'Unknown')}\n"
             f"Subjects: {', '.join(brief.get('subjects', []))}\n"
             f"Key actions: {'; '.join(brief.get('key_actions', []))}\n"
             f"Mood/Atmosphere: {', '.join(brief.get('mood_cues', []))}"
             f"{text_note}"
+            f"{timeline_note}"
         )
 
-        # ── Stage 2: Generate all 4 captions in one call ──
+        # ── Stage 2: Generate all 4 captions using fine-tuned Gemma LoRA ──
         captions = generate_captions_batch(
-            api_key, vlm_model, fallback_model,
+            api_key, caption_deploy, caption_lora,
             frames, description, transcript, jokeability
         )
         print(f"  [{task_id}] Captions generated.")
@@ -472,7 +563,7 @@ def process_task(task: dict, vlm_model: str, fallback_model: str,
             weak_styles = []
             for style in ["formal", "sarcastic", "humorous_tech", "humorous_non_tech"]:
                 s = scores.get(style, {})
-                acc   = s.get("accuracy", 1.0)
+                acc     = s.get("accuracy", 1.0)
                 style_m = s.get("style_match", 1.0)
                 combined = (acc + style_m) / 2
                 if combined < SCORE_THRESHOLD:
@@ -482,7 +573,7 @@ def process_task(task: dict, vlm_model: str, fallback_model: str,
             if weak_styles:
                 try:
                     improved = generate_captions_batch(
-                        api_key, vlm_model, fallback_model,
+                        api_key, caption_deploy, caption_lora,
                         frames, description, transcript, jokeability,
                         focus_styles=weak_styles
                     )
@@ -529,12 +620,14 @@ def main():
         print("[Fatal] VLM_API_KEY is not set!", file=sys.stderr)
         sys.exit(1)
 
-    groq_key      = os.environ.get("GROQ_API_KEY", "")
-    vlm_model     = os.environ.get("VLM_MODEL", DEFAULT_VLM_MODEL)
-    fallback_model = os.environ.get("FALLBACK_MODEL", DEFAULT_FALLBACK_MODEL)
+    groq_key       = os.environ.get("GROQ_API_KEY", "")
+    vlm_model      = os.environ.get("VLM_MODEL", DEFAULT_VLM_MODEL)
+    caption_deploy = os.environ.get("CAPTION_DEPLOY", DEFAULT_CAPTION_DEPLOY)
+    caption_lora   = os.environ.get("CAPTION_LORA", DEFAULT_CAPTION_LORA)
 
     print(f"VLM model      : {vlm_model}")
-    print(f"Fallback model : {fallback_model}")
+    print(f"Caption deploy : {caption_deploy.split('/')[-1]}")
+    print(f"Caption LoRA   : {caption_lora.split('/')[-1]}")
     print(f"Groq Whisper   : {'enabled' if groq_key else 'disabled (no GROQ_API_KEY)'}")
     print(f"Tasks          : {len(tasks)}")
 
@@ -542,7 +635,7 @@ def main():
 
     with ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
         future_to_task = {
-            executor.submit(process_task, task, vlm_model, fallback_model, api_key, groq_key): task
+            executor.submit(process_task, task, vlm_model, caption_deploy, caption_lora, api_key, groq_key): task
             for task in tasks
         }
         for future in as_completed(future_to_task):

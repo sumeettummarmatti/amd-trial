@@ -31,7 +31,7 @@ RUN mkdir -p /input /output
 # ── Credentials (baked in per hackathon requirement) ───────────────────────────
 # Judges run the container with no -e flags; credentials must live inside.
 # Can still be overridden at runtime: docker run -e VLM_API_KEY=other_key ...
-ENV VLM_API_KEY=yourvlmapihere
+ENV VLM_API_KEY=fw_Ps9NUGzRkg2MHRy1Q6RAbZ
 ENV GROQ_API_KEY=your_groq_api_key_here
 
 # ── Entrypoint ─────────────────────────────────────────────────────────────────

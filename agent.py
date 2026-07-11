@@ -113,6 +113,7 @@ STRICT RULES:
 - Each caption must reference the specific content of THIS clip. Do NOT use the example sentences above.
 - Never mention computer vision, AI, models, detection, or uncertainty.
 - Output ONLY valid JSON, nothing else. No markdown fences, no explanation, no reasoning.
+- Do not output any <thought> tags, <thought> blocks, or thinking process. Begin your response directly with the opening curly brace '{'.
 - JSON must exactly match this structure:
 {{"formal": "...", "sarcastic": "...", "humorous_tech": "...", "humorous_non_tech": "..."}}
 """
@@ -273,6 +274,9 @@ def try_parse_json(raw: str) -> dict | None:
     if not raw:
         return None
     text = raw.strip()
+    # Strip any <thought>...</thought> or <think>...</think> blocks
+    text = re.sub(r"<thought>.*?</thought>", "", text, flags=re.DOTALL)
+    text = re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL)
     # Strip markdown fences
     text = re.sub(r"^```(?:json)?\s*", "", text)
     text = re.sub(r"\s*```$", "", text)

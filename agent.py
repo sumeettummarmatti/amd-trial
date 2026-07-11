@@ -94,21 +94,53 @@ Scene description:
 {transcript_section}{jokeability_note}{focus_note}
 Generate ONE caption for EACH of these 4 styles, grounded in the SPECIFIC scene above:
 
-1. formal — Professional, objective, factual. Example style (unrelated content, for tone only):
-   "The subject proceeds through the marked route without deviation."
+1. formal — {CAPTION_STYLE_RULES['formal']['goal']}
+    Constraints:
+    - {CAPTION_STYLE_RULES['formal']['constraints'][0]}
+    - {CAPTION_STYLE_RULES['formal']['constraints'][1]}
+    - {CAPTION_STYLE_RULES['formal']['constraints'][2]}
+    - {CAPTION_STYLE_RULES['formal']['constraints'][3]}
+    - {CAPTION_STYLE_RULES['formal']['constraints'][4]}
+    - {CAPTION_STYLE_RULES['formal']['constraints'][5]}
+    - {CAPTION_STYLE_RULES['formal']['constraints'][6]}
 
-2. sarcastic — Dry, ironic, lightly mocking, grounded in the specific action. Example style:
-   "The pigeon surveys its kingdom of one park bench with the confidence of a landlord."
+2. sarcastic — {CAPTION_STYLE_RULES['sarcastic']['goal']}
+    Constraints:
+    - {CAPTION_STYLE_RULES['sarcastic']['constraints'][0]}
+    - {CAPTION_STYLE_RULES['sarcastic']['constraints'][1]}
+    - {CAPTION_STYLE_RULES['sarcastic']['constraints'][2]}
+    - {CAPTION_STYLE_RULES['sarcastic']['constraints'][3]}
+    - {CAPTION_STYLE_RULES['sarcastic']['constraints'][4]}
+    - {CAPTION_STYLE_RULES['sarcastic']['constraints'][5]}
+    - {CAPTION_STYLE_RULES['sarcastic']['constraints'][6]}
 
-3. humorous_tech — Funny with technology/programming references or metaphors. Example style:
-   "404: graceful landing not found."
+3. humorous_tech — {CAPTION_STYLE_RULES['humorous_tech']['goal']}
+    Constraints:
+    - {CAPTION_STYLE_RULES['humorous_tech']['constraints'][0]}
+    - {CAPTION_STYLE_RULES['humorous_tech']['constraints'][1]}
+    - {CAPTION_STYLE_RULES['humorous_tech']['constraints'][2]}
+    - {CAPTION_STYLE_RULES['humorous_tech']['constraints'][3]}
+    - {CAPTION_STYLE_RULES['humorous_tech']['constraints'][4]}
+    - {CAPTION_STYLE_RULES['humorous_tech']['constraints'][5]}
+    - {CAPTION_STYLE_RULES['humorous_tech']['constraints'][6]}
 
-4. humorous_non_tech — Funny, everyday humour, NO technical jargon, relatable. Example style:
-   "Confidence level: main character. Execution level: blooper reel."
+4. humorous_non_tech — {CAPTION_STYLE_RULES['humorous_non_tech']['goal']}
+    Constraints:
+    - {CAPTION_STYLE_RULES['humorous_non_tech']['constraints'][0]}
+    - {CAPTION_STYLE_RULES['humorous_non_tech']['constraints'][1]}
+    - {CAPTION_STYLE_RULES['humorous_non_tech']['constraints'][2]}
+    - {CAPTION_STYLE_RULES['humorous_non_tech']['constraints'][3]}
+    - {CAPTION_STYLE_RULES['humorous_non_tech']['constraints'][4]}
+    - {CAPTION_STYLE_RULES['humorous_non_tech']['constraints'][5]}
+    - {CAPTION_STYLE_RULES['humorous_non_tech']['constraints'][6]}
 
 STRICT RULES:
-- Write 2-3 sentences per caption.
-- Each caption must reference the specific content of THIS clip. Do NOT use the example sentences above.
+- The formal caption is the only style allowed to describe the complete visible scene.
+- The other three styles must select one real detail from the scene descriptor and turn it into one concise observation or joke.
+- Formal should aim for about 25 words and may be a little longer if needed for factual completeness.
+- Sarcastic, humorous_tech, and humorous_non_tech must stay at or below 18 words.
+- One sentence per caption.
+- Each caption must reference the specific content of THIS clip. Do NOT restate the example text above.
 - Never mention computer vision, AI, models, detection, or uncertainty.
 - Output ONLY valid JSON, nothing else. No markdown fences, no explanation, no reasoning.
 - JSON must exactly match this structure:
@@ -140,6 +172,60 @@ STRICT RULES:
 """
 
 REQUIRED_FIELDS = ["setting", "subjects", "key_actions", "on_screen_text", "mood_cues", "jokeability", "timeline"]
+
+CAPTION_STYLE_RULES = {
+    "formal": {
+        "goal": "Use the scene descriptor as the factual source and rewrite it into a clear, professional, objective caption.",
+        "constraints": [
+            "Accurately describe the visible scene.",
+            "Preserve important subjects, actions, objects, and setting from the scene descriptor.",
+            "Professional and objective tone.",
+            "No humor or sarcasm.",
+            "Do not hallucinate details that are not supported by the scene descriptor.",
+            "Target approximately 25 words.",
+            "It can slightly exceed 25 words when necessary to preserve important scene details. Do not aggressively truncate the caption and lose factual information.",
+        ],
+    },
+    "sarcastic": {
+        "goal": "Select one clearly supported subject, action, object, or situation from the scene descriptor and make one concise sarcastic observation about it.",
+        "constraints": [
+            "Maximum 18 words.",
+            "One short, sharp sarcastic observation.",
+            "Must remain grounded in the actual scene descriptor.",
+            "Do not invent people, objects, actions, locations, or events.",
+            "Do not restate the full scene.",
+            "Avoid long setups or explanations.",
+            "Sarcasm should feel natural and human, not overly dramatic or demeaning.",
+        ],
+    },
+    "humorous_tech": {
+        "goal": "Select one clearly supported subject, action, object, or situation from the scene descriptor and make one concise technology, programming, software, AI, debugging, deployment, networking, or computing joke about it.",
+        "constraints": [
+            "Maximum 18 words.",
+            "One concise tech joke or analogy.",
+            "Tie the joke to a subject, action, object, or situation actually present in the scene descriptor.",
+            "Do not summarize the entire scene.",
+            "Do not invent unsupported visual details.",
+            "Avoid long technical explanations.",
+            "The caption should feel like a short human-written tech joke.",
+        ],
+    },
+    "humorous_non_tech": {
+        "goal": "Select one clearly supported subject, action, object, or situation from the scene descriptor and make one concise everyday humorous observation about it.",
+        "constraints": [
+            "Maximum 18 words.",
+            "One short humorous observation or punchline.",
+            "Must be grounded in the actual scene.",
+            "Do not summarize the entire scene.",
+            "Do not use programming, AI, software, debugging, deployment, or other technical humor.",
+            "Do not invent unsupported details.",
+            "Humor should feel natural, relatable, and human-written.",
+        ],
+    },
+}
+
+SHORT_CAPTION_STYLES = {"sarcastic", "humorous_tech", "humorous_non_tech"}
+SHORT_CAPTION_MAX_WORDS = 18
 
 
 # ── Utilities ──────────────────────────────────────────────────────────────────
@@ -309,6 +395,79 @@ def call_fireworks(api_key: str, model: str, messages: list,
     return resp.json()["choices"][0]["message"]["content"]
 
 
+def normalize_caption_text(text: str | None) -> str:
+    if not text:
+        return ""
+    return text.strip().strip('"\'').strip()
+
+
+def count_words(text: str) -> int:
+    return len(re.findall(r"\S+", text.strip())) if text else 0
+
+
+def caption_exceeds_limit(style: str, caption: str) -> bool:
+    return style in SHORT_CAPTION_STYLES and count_words(caption) > SHORT_CAPTION_MAX_WORDS
+
+
+def build_caption_rewrite_prompt(style: str, description: str, original_caption: str) -> str:
+    rules = CAPTION_STYLE_RULES[style]
+    constraints = "\n".join(f"- {line}" for line in rules["constraints"])
+    return f"""You are revising a generated video caption.
+
+Scene descriptor:
+{description}
+
+Original {style} caption:
+"{original_caption}"
+
+Rewrite it so it follows these rules:
+{rules['goal']}
+{constraints}
+
+Return only the revised caption. No commentary, no labels, no quotation marks unless they are part of the caption itself.
+"""
+
+
+def rewrite_caption_with_limit(api_key: str, vlm_model: str, fallback_model: str,
+                               style: str, description: str, original_caption: str) -> str:
+    rewrite_prompt = build_caption_rewrite_prompt(style, description, original_caption)
+    messages = [{"role": "user", "content": rewrite_prompt}]
+
+    for attempt, model in enumerate([vlm_model, vlm_model, fallback_model]):
+        try:
+            print(f"  Caption rewrite ({style}, attempt {attempt + 1}, model={model.split('/')[-1]})...")
+            raw = call_fireworks(api_key, model, messages, max_tokens=128, temperature=0.2)
+            candidate = normalize_caption_text(raw)
+            if candidate and not caption_exceeds_limit(style, candidate):
+                return candidate
+            print(f"  [Warning] Rewrite still too long for {style}: {candidate[:160]}")
+        except Exception as e:
+            print(f"  [Warning] Rewrite attempt {attempt + 1} for {style} failed: {e}")
+            if attempt < 2:
+                time.sleep(2 ** attempt)
+
+    return original_caption
+
+
+def enforce_caption_constraints(api_key: str, vlm_model: str, fallback_model: str,
+                                description: str, captions: dict) -> dict:
+    adjusted = dict(captions)
+    for style in SHORT_CAPTION_STYLES:
+        caption = normalize_caption_text(adjusted.get(style, ""))
+        if caption_exceeds_limit(style, caption):
+            print(f"  [Warning] {style} caption is {count_words(caption)} words; rewriting to fit 18-word limit.")
+            adjusted[style] = rewrite_caption_with_limit(
+                api_key, vlm_model, fallback_model, style, description, caption
+            )
+        else:
+            adjusted[style] = caption
+
+    if "formal" in adjusted:
+        adjusted["formal"] = normalize_caption_text(adjusted["formal"])
+
+    return adjusted
+
+
 # ── Stage 1: VLM Grounding ────────────────────────────────────────────────────
 
 def build_scene_brief(api_key: str, frame_paths: list, vlm_model: str, fallback_model: str) -> dict:
@@ -354,8 +513,10 @@ def generate_captions_batch(api_key: str, vlm_model: str, fallback_model: str,
                 if styles_needed.issubset(parsed.keys()):
                     # Clean up each caption value
                     for s in styles_needed:
-                        parsed[s] = parsed[s].strip().strip('"\'')
-                    return parsed
+                        parsed[s] = normalize_caption_text(parsed[s])
+                    return enforce_caption_constraints(
+                        api_key, vlm_model, fallback_model, description, parsed
+                    )
             print(f"  [Warning] Caption parse incomplete: {str(raw)[:300]}")
         except Exception as e:
             print(f"  [Warning] Caption attempt {attempt + 1} failed: {e}")

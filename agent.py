@@ -27,7 +27,7 @@ GROQ_WHISPER_MODEL     = "whisper-large-v3"
 GROQ_BASE_URL          = "https://api.groq.com/openai/v1"
 FIREWORKS_BASE_URL     = "https://api.fireworks.ai/inference/v1/chat/completions"
 GEMINI_BASE_URL        = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
-DEFAULT_TEXT_MODEL     = "gemma-4-31b-it"
+GEMINI_MODEL           = "gemma-4-31b-it"
 
 IMAGE_MAX_SIDE     = 512
 JPEG_QUALITY       = 85
@@ -289,21 +289,9 @@ def try_parse_json(raw: str) -> dict | None:
     return None
 
 
-def get_key_for_model(model: str, default_key: str) -> str:
-    if "gemma-4" in model or "gemini" in model:
-        return os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY") or default_key
-    return os.environ.get("FIREWORKS_API_KEY") or os.environ.get("VLM_API_KEY") or default_key
-
-
-def call_llm(base_url: str, api_key: str, model: str, messages: list,
-             max_tokens: int = 2048, temperature: float = 0.7,
-             json_mode: bool = False) -> str | None:
-    api_key = get_key_for_model(model, api_key)
-    if "gemma-4" in model or "gemini" in model:
-        base_url = GEMINI_BASE_URL
-    else:
-        base_url = FIREWORKS_BASE_URL
-
+def call_fireworks(api_key: str, model: str, messages: list,
+                   max_tokens: int = 2048, temperature: float = 0.7,
+                   json_mode: bool = False) -> str | None:
     payload = {
         "model": model,
         "messages": messages,
@@ -314,7 +302,7 @@ def call_llm(base_url: str, api_key: str, model: str, messages: list,
         payload["response_format"] = {"type": "json_object"}
 
     resp = requests.post(
-        base_url,
+        FIREWORKS_BASE_URL,
         headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
         json=payload,
         timeout=REQUEST_TIMEOUT_S,
@@ -323,10 +311,26 @@ def call_llm(base_url: str, api_key: str, model: str, messages: list,
     return resp.json()["choices"][0]["message"]["content"]
 
 
-def call_fireworks(api_key: str, model: str, messages: list,
-                    max_tokens: int = 2048, temperature: float = 0.7,
-                    json_mode: bool = False) -> str | None:
-    return call_llm("", api_key, model, messages, max_tokens, temperature, json_mode)
+def call_gemini(api_key: str, model: str, messages: list,
+                max_tokens: int = 2048, temperature: float = 0.7,
+                json_mode: bool = False) -> str | None:
+    payload = {
+        "model": model,
+        "messages": messages,
+        "max_tokens": max_tokens,
+        "temperature": temperature,
+    }
+    if json_mode:
+        payload["response_format"] = {"type": "json_object"}
+
+    resp = requests.post(
+        GEMINI_BASE_URL,
+        headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+        json=payload,
+        timeout=REQUEST_TIMEOUT_S,
+    )
+    resp.raise_for_status()
+    return resp.json()["choices"][0]["message"]["content"]
 
 
 # ── Stage 1: VLM Grounding ────────────────────────────────────────────────────
@@ -359,16 +363,36 @@ def generate_captions_batch(api_key: str, vlm_model: str, fallback_model: str,
                              jokeability: str, focus_styles: list = None) -> dict:
     """Generate all 4 captions in a single call using the VLM with visual context."""
     prompt = build_caption_prompt(description, transcript, jokeability, focus_styles)
-    if "gemma-4" in vlm_model or "gemini" in vlm_model:
-        content = [{"type": "text", "text": prompt}]
-    else:
-        content = [{"type": "text", "text": prompt}] + build_image_content(frame_paths)
+
+    # Try calling Google Generative Language with Gemma 4 31B
+    gemini_key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
+    if gemini_key:
+        try:
+            print(f"  Caption generation via Google OpenAI endpoint (model={GEMINI_MODEL})...")
+            # Gemma 4 31B is a text style generator here - we pass only text prompt (no images) to avoid 500 API errors
+            messages = [{"role": "user", "content": [{"type": "text", "text": prompt}]}]
+            raw = call_gemini(gemini_key, GEMINI_MODEL, messages, max_tokens=2048, temperature=0.7)
+            parsed = try_parse_json(raw)
+            if parsed:
+                parsed = {k.lower(): v for k, v in parsed.items()}
+                styles_needed = {"formal", "sarcastic", "humorous_tech", "humorous_non_tech"}
+                if styles_needed.issubset(parsed.keys()):
+                    for s in styles_needed:
+                        parsed[s] = parsed[s].strip().strip('"\'')
+                    return parsed
+            print(f"  [Warning] Gemma parse incomplete: {str(raw)[:300]}")
+        except Exception as e:
+            print(f"  [Warning] Gemma caption generation failed: {e}. Falling back to Fireworks...")
+
+    # Fallback to original Fireworks loop
+    content = [{"type": "text", "text": prompt}] + build_image_content(frame_paths)
     messages = [{"role": "user", "content": content}]
+    fw_key = os.environ.get("FIREWORKS_API_KEY") or os.environ.get("VLM_API_KEY") or api_key
 
     for attempt, model in enumerate([vlm_model, vlm_model, fallback_model]):
         try:
-            print(f"  Caption generation (attempt {attempt + 1}, model={model.split('/')[-1]})...")
-            raw = call_fireworks(api_key, model, messages, max_tokens=2048, temperature=0.7)
+            print(f"  Caption generation fallback (attempt {attempt + 1}, model={model.split('/')[-1]})...")
+            raw = call_fireworks(fw_key, model, messages, max_tokens=2048, temperature=0.7)
             parsed = try_parse_json(raw)
             if parsed:
                 # Normalize keys
@@ -428,7 +452,7 @@ def empty_captions(reason: str) -> dict:
     return {"formal": msg, "sarcastic": msg, "humorous_tech": msg, "humorous_non_tech": msg}
 
 
-def process_task(task: dict, vlm_model: str, fallback_model: str, text_model: str,
+def process_task(task: dict, vlm_model: str, fallback_model: str,
                  api_key: str, groq_key: str) -> dict:
     task_id   = task.get("task_id")
     video_url = task.get("video_url")
@@ -482,7 +506,7 @@ def process_task(task: dict, vlm_model: str, fallback_model: str, text_model: st
 
         # ── Stage 2: Generate all 4 captions in one call ──
         captions = generate_captions_batch(
-            api_key, text_model, fallback_model,
+            api_key, vlm_model, fallback_model,
             frames, description, transcript, jokeability
         )
         print(f"  [{task_id}] Captions generated.")
@@ -505,7 +529,7 @@ def process_task(task: dict, vlm_model: str, fallback_model: str, text_model: st
             if weak_styles:
                 try:
                     improved = generate_captions_batch(
-                        api_key, text_model, fallback_model,
+                        api_key, vlm_model, fallback_model,
                         frames, description, transcript, jokeability,
                         focus_styles=weak_styles
                     )
@@ -547,19 +571,17 @@ def main():
     with open(input_file) as f:
         tasks = json.load(f)
 
-    api_key = os.environ.get("VLM_API_KEY") or os.environ.get("FIREWORKS_API_KEY") or os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
+    api_key = os.environ.get("VLM_API_KEY")
     if not api_key:
-        print("[Fatal] API key is not set!", file=sys.stderr)
+        print("[Fatal] VLM_API_KEY is not set!", file=sys.stderr)
         sys.exit(1)
 
     groq_key      = os.environ.get("GROQ_API_KEY", "")
-    vlm_model      = os.environ.get("VLM_MODEL", DEFAULT_VLM_MODEL)
+    vlm_model     = os.environ.get("VLM_MODEL", DEFAULT_VLM_MODEL)
     fallback_model = os.environ.get("FALLBACK_MODEL", DEFAULT_FALLBACK_MODEL)
-    text_model     = os.environ.get("TEXT_MODEL", DEFAULT_TEXT_MODEL)
 
     print(f"VLM model      : {vlm_model}")
     print(f"Fallback model : {fallback_model}")
-    print(f"Text model     : {text_model}")
     print(f"Groq Whisper   : {'enabled' if groq_key else 'disabled (no GROQ_API_KEY)'}")
     print(f"Tasks          : {len(tasks)}")
 
@@ -567,7 +589,7 @@ def main():
 
     with ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
         future_to_task = {
-            executor.submit(process_task, task, vlm_model, fallback_model, text_model, api_key, groq_key): task
+            executor.submit(process_task, task, vlm_model, fallback_model, api_key, groq_key): task
             for task in tasks
         }
         for future in as_completed(future_to_task):

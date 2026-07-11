@@ -26,7 +26,7 @@ COPY agent.py .
 #   docker run -v $(pwd)/.env:/app/.env ...
 
 # ── I/O mount-points expected by the evaluation harness ───────────────────────
-RUN mkdir -p /input /output
+RUN mkdir -p /input /output && ln -sf /input /app/input
 
 # ── Credentials (baked in per hackathon requirement) ───────────────────────────
 # Judges run the container with no -e flags; credentials must live inside.

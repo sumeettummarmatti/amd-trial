@@ -1,5 +1,3 @@
-
-opencv-python-headless
-pillow
-imagehash
 requests
+openai
+python-dotenv

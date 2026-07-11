@@ -497,7 +497,7 @@ def process_task(task: dict, vlm_model: str, fallback_model: str,
         else:
             print(f"  [{task_id}] Eval skipped (non-fatal) — keeping original captions.")
 
-    return {"task_id": task_id, "captions": captions}
+    return {"task_id": task_id, "scene_brief": brief, "captions": captions}
 
 
 # ── Entry point ────────────────────────────────────────────────────────────────
@@ -558,6 +558,7 @@ def main():
                 traceback.print_exc()
                 results_map[task_id] = {
                     "task_id": task_id,
+                    "scene_brief": {},
                     "captions": empty_captions(str(e)[:120]),
                 }
 

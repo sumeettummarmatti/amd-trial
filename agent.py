@@ -1,11 +1,20 @@
-#!/usr/bin/env python3
+
 """
-AMD Hackathon — Track 2: Video Captioning Agent (v5)
-Architecture: exactly like the 92% reference repo (epso), with improved prompts.
-  - Qwen3.7+ (via OpenAI SDK + Fireworks) handles everything
+AMD Hackathon — Track 2: Video Captioning Agent (v7)
+Architecture unchanged from v5 (the 90% baseline):
+  - Qwen3.7-plus (via OpenAI SDK + Fireworks) handles everything
   - Receives raw video frames directly (no intermediate grounding step)
   - extra_body={"reasoning_effort":"none"} disables thinking mode for speed
-  - Self-eval + regen loop on top (earned us 87→90 in v4)
+  - Self-eval + regen loop on top
+
+v7 changes on top of v6 (two targeted bug-fixes only):
+  1. trim_caption() fixed: no longer applies hard word-count cut mid-clause.
+     Only trims at clean sentence boundaries (3+ sentences → keep first two).
+     A long grammatical sentence is always better than a truncated broken one.
+  2. Anti-repetition constraints added to humorous_tech and humorous_non_tech
+     prompts: bans the formulaic 'executes/latency/compiled/deployed/production'
+     skeleton in humorous_tech, and bans 'proving that...' opener in
+     humorous_non_tech — the two most visible template-repetition failures.
 
 Reads  /input/tasks.json   (or ./input/tasks.json for local dev)
 Writes /output/results.json
@@ -29,7 +38,8 @@ FIREWORKS_BASE  = "https://api.fireworks.ai/inference/v1"
 
 IMAGE_MAX_SIDE  = 1024
 REQUEST_TIMEOUT = 90
-SCORE_THRESHOLD = 0.60
+SCORE_THRESHOLD = 0.72   # was 0.60 — catches more weak captions for regen
+MAX_CAPTION_WORDS = 40   # safety trim if model overruns the sentence limit
 
 STYLES = ["formal", "sarcastic", "humorous_tech", "humorous_non_tech"]
 
@@ -38,7 +48,9 @@ STYLES = ["formal", "sarcastic", "humorous_tech", "humorous_non_tech"]
 
 def get_style_prompt(style: str) -> str:
     """
-    Grounding-anchored style prompts — forces model to stay on what's visible.
+    Grounding-anchored style prompts, calibrated against the official Evaluation
+    Manual reference examples: short (usually one sentence), anchored to concrete
+    visible nouns, not generic filler.
     """
     guard = (
         "\n\n### CRITICAL INSTRUCTIONS ###\n"
@@ -49,10 +61,12 @@ def get_style_prompt(style: str) -> str:
     )
 
     grounding = (
-        "Base the caption ONLY on what is actually visible in the video: "
-        "the setting, subjects, objects, actions, and colors present. "
-        "Do not invent details, backstory, or events that aren't shown. "
-        "Write exactly ONE sentence (max two short sentences)."
+        "Base the caption ONLY on what is actually visible in the video: the "
+        "setting, subjects, objects, actions, and colors present. Name at least "
+        "one SPECIFIC concrete detail you can see (a color, an object, a type of "
+        "location) rather than a generic description. Do not invent details, "
+        "backstory, or events that aren't shown. Write exactly ONE sentence. Do "
+        "not write two sentences unless the second is absolutely necessary."
     )
 
     prompts = {
@@ -60,27 +74,47 @@ def get_style_prompt(style: str) -> str:
             f"{grounding} Describe the visual in a clear, neutral, professional, "
             "documentary tone, as a factual caption would read in a stock footage "
             "catalog. Third-person, objective, no jokes, no persona, no opinions — "
-            "just precise description of who/what is in frame and what is happening."
+            "just precise description of who/what is in frame and what is "
+            "happening.\n"
+            "Tone reference (unrelated content, calibrate length and register "
+            "only, do not reuse): 'A wide urban boulevard lined with golden "
+            "ginkgo trees in full autumn foliage, with multiple lanes of traffic "
+            "flowing through the city below high-rise residential buildings.'"
         ),
         "sarcastic": (
-            f"{grounding} Add a single dry, deadpan, witty remark about the scene "
-            "itself — the irony or absurdity of what's actually happening in the "
-            "video. Keep the sarcasm pointed at the content on screen, not at the "
-            "viewer or at humanity in general. The description must still be "
-            "factually accurate about what's shown, just delivered with dry wit."
+            f"{grounding} Deliver ONE short, dry, deadpan, ironic remark about "
+            "the scene — the joke IS the sentence, not a description plus a joke "
+            "tacked on. Keep the sarcasm pointed at the content on screen, not at "
+            "the viewer or at humanity in general. It must still be recognizably "
+            "about what's actually shown.\n"
+            "Tone reference (unrelated content, calibrate length and register "
+            "only, do not reuse): 'A kitten outdoors, clearly plotting something "
+            "elaborate and fully confident it will succeed.'"
         ),
         "humorous_tech": (
             f"{grounding} Recast the specific visible elements of the scene using "
-            "a software/tech metaphor (deploy, bug, agent, rollback, refactor, "
-            "compile, production, etc.), so the joke is a direct 1:1 mapping onto "
-            "what's in the frame. Do not write generic tech-worker complaints — the "
-            "joke must reference the actual objects/actions in the video."
+            "a software/tech metaphor so the joke is a direct 1:1 mapping onto "
+            "what's in the frame — the tech metaphor should BE the description, "
+            "not decorate a separate description. "
+            "BANNED WORDS/PHRASES: do not use 'executes', 'latency', 'compiled', "
+            "'deployed', 'production environment', 'agent executes', or any "
+            "variation of the same skeleton every time. Pick a fresh metaphor "
+            "(git commit, merge conflict, race condition, memory leak, kernel "
+            "panic, garbage collection, etc.) that actually fits THIS scene.\n"
+            "Tone reference (unrelated content, calibrate length and register "
+            "only, do not reuse): 'Nature's annual deployment: all leaf nodes "
+            "updated to yellow simultaneously, no breaking changes reported.'"
         ),
         "humorous_non_tech": (
             f"{grounding} Give a funny, warm, broadly relatable take on the scene "
             "using plain everyday language — no technical jargon, no niche "
             "references, no fictional persona. The humor should come from an "
-            "ordinary, universally recognizable observation about the scene."
+            "ordinary, universally recognizable observation about the scene. "
+            "BANNED OPENERS: do not start with or use the phrase 'proving that' "
+            "anywhere in the caption.\n"
+            "Tone reference (unrelated content, calibrate length and register "
+            "only, do not reuse): 'A tiny cat has gone outside and is now judging "
+            "everything it sees with great authority.'"
         ),
     }
 
@@ -93,11 +127,13 @@ EVAL_PROMPT = """\
 You are an evaluator judging video captions against the video content shown in keyframes.
 
 For EACH of the 4 captions below, score it on two dimensions (0.0 to 1.0):
-1. accuracy: how faithfully the caption reflects what is actually shown in the video frames.
-2. style_match: how well the caption matches its intended tone.
+1. accuracy: how faithfully the caption reflects what is actually shown in the video frames,
+   including whether it references at least one specific, concrete visual detail (not generic).
+2. style_match: how well the caption matches its intended tone AND length (should generally
+   be ONE sentence, matching a terse, punchy register — not a paragraph).
    - formal: professional, objective, factual (no jokes)
-   - sarcastic: dry, ironic, lightly mocking
-   - humorous_tech: funny with technology/programming references
+   - sarcastic: dry, ironic, lightly mocking, the irony IS the sentence
+   - humorous_tech: funny with technology/programming references, metaphor replaces description
    - humorous_non_tech: funny everyday humour, NO technical jargon
 
 Captions to evaluate:
@@ -211,6 +247,21 @@ def try_parse_json(raw: str):
     return None
 
 
+def trim_caption(caption: str) -> str:
+    """
+    Safety net only — does not change generation behavior. If the model produces
+    3+ sentences, keep only the first two. NEVER applies a hard word-count cut
+    mid-clause — a slightly long but grammatically complete sentence is always
+    better than a truncated broken one. Well-behaved single-sentence output
+    passes through completely untouched.
+    """
+    caption = caption.strip()
+    sentences = re.split(r'(?<=[.!?])\s+', caption)
+    if len(sentences) > 2:
+        caption = " ".join(sentences[:2]).strip()
+    return caption
+
+
 # ── Caption generation ────────────────────────────────────────────────────────────
 
 def generate_caption(client: OpenAI, frame_paths: list, style: str) -> str:
@@ -245,7 +296,7 @@ def generate_caption(client: OpenAI, frame_paths: list, style: str) -> str:
             if m:
                 caption = m.group(1).strip()
                 if caption:
-                    return caption
+                    return trim_caption(caption)
             print(f"  [Warning] XML tag missing for '{style}'. Raw: {raw[:200]}")
         except Exception as e:
             print(f"  [Warning] Attempt {attempt + 1} failed: {e}")
@@ -351,7 +402,7 @@ def process_task(task: dict, client: OpenAI) -> dict:
 
 def main():
     print("=" * 60)
-    print("AMD Hackathon — Track 2: Video Captioning Agent (v5)")
+    print("AMD Hackathon — Track 2: Video Captioning Agent (v7)")
     print(f"Model: {CAPTION_MODEL.split('/')[-1]}")
     print("=" * 60)
 

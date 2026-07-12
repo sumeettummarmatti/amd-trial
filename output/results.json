@@ -2,73 +2,73 @@
   {
     "task_id": "v1",
     "captions": {
-      "formal": "A time-lapse sequence captures a busy multi-lane urban intersection flanked by vibrant yellow ginkgo trees, with vehicles displaying motion blur as they navigate the road beneath towering apartment complexes.",
-      "sarcastic": "A time-lapse captures traffic blurring past a row of brilliantly yellow ginkgo trees and high-rise apartments, proving that even nature's most spectacular autumn display is merely background scenery for the daily commute.",
-      "humorous_tech": "The golden ginkgo trees deploy a vibrant autumn UI to production while the traffic agents execute a high-latency commute routine through the urban server rack.",
-      "humorous_non_tech": "The golden autumn trees are absolutely stunning, but the cars are moving so fast they're just blurry streaks because nobody wants to be late for work on such a beautiful day."
+      "formal": "A wide urban boulevard lined with vibrant yellow ginkgo trees in autumn foliage features multiple lanes of traffic flowing beneath high-rise residential buildings, including a structure marked Korea Illies Engineering.",
+      "sarcastic": "The motion-blurred traffic on this sun-drenched avenue suggests that the vibrant yellow ginkgo trees are merely a scenic backdrop for a high-speed commute.",
+      "humorous_tech": "The urban traffic stream suffers a visible race condition as blurred vehicle pointers overwrite each other on the asphalt bus while the ginkgo leaf nodes render in saturated yellow hex codes.",
+      "humorous_non_tech": "Traffic blurs down a sunlit road lined with bright yellow ginkgo trees, proving that even a beautiful autumn commute is just a fancy way of saying everyone is late for work."
     }
   },
   {
     "task_id": "v2",
     "captions": {
-      "formal": "A fluffy ginger kitten with green eyes walks forward along a dirt path beneath dense green foliage and tree trunks, moving from the shaded underbrush toward the camera.",
-      "sarcastic": "A fluffy orange kitten navigates a dirt path beneath green foliage, executing a stealthy approach with the tactical precision of a apex predator that is currently three inches tall.",
-      "humorous_tech": "A fluffy ginger agent deploys from the shrubbery staging environment into production, executing a cautious forward walk while scanning for runtime errors in the dappled light.",
-      "humorous_non_tech": "A tiny orange kitten emerges from the bushes with the intense focus of a secret agent on a very important mission to inspect your shoes."
+      "formal": "A fluffy ginger kitten with green eyes walks forward along a dirt path beneath dense green foliage and thin tree branches, moving from the shaded underbrush toward the camera in dappled sunlight.",
+      "sarcastic": "A fluffy ginger kitten emerges from the dappled shade of green bushes with the unearned confidence of a creature that has never once been told it is not the apex predator of this dirt path.",
+      "humorous_tech": "A fluffy ginger kitten initiates a forward traversal through the underbrush, resolving its position from the shaded background into the foreground with zero packet loss.",
+      "humorous_non_tech": "A fluffy ginger kitten emerges from the leafy bushes with the confident stride of a tiny boss inspecting the dirt path for any unauthorized snacks."
     }
   },
   {
     "task_id": "v3",
     "captions": {
-      "formal": "A Black woman with her hair in a high bun sits at a white desk in a modern office, wearing a beige shirt over an orange top while typing on a computer keyboard and looking at the monitor.",
-      "sarcastic": "A woman in a beige jacket and orange top types at a white desk in a modern office, staring intently at a computer monitor while surrounded by circular ceiling lights and a potted plant. It is a truly breathtaking display of corporate synergy to watch someone interact with a keyboard with such unwavering, existential dedication.",
-      "humorous_tech": "The developer attempts to deploy her code to production, but the persistent tangle of black cables on the desk acts as a physical dependency conflict that refuses to compile.",
-      "humorous_non_tech": "She is typing away at her desk with total focus, probably trying to finish work fast enough to pretend she wasn't just staring at the screen for five minutes."
+      "formal": "A Black woman with her hair styled in a high bun sits at a white desk in a modern office, wearing a beige button-up shirt over an orange top while typing on a white keyboard and looking at a computer monitor.",
+      "sarcastic": "A woman in a beige jacket types with intense focus on a white keyboard, clearly believing that hitting the keys harder will make the spreadsheet finish itself.",
+      "humorous_tech": "The developer's focus is locked in a tight loop, typing at the white keyboard while her pink nails act as the only high-contrast syntax highlighting in the office.",
+      "humorous_non_tech": "A focused woman with a high bun and bright pink nails types away at her white desk, looking like she is seriously negotiating with her computer to finish work before the office lights go out."
     }
   },
   {
     "task_id": "v4",
     "captions": {
-      "formal": "An aerial view captures a rugged mountain range characterized by steep, light-gray granite peaks and dense green forest cover, with a hazy cityscape visible on the distant horizon under a pale blue sky.",
-      "sarcastic": "An aerial view pans across a rugged mountain range featuring jagged granite peaks and dense green forests, with a hazy city skyline faintly visible in the far distance. The camera slowly zooms out to reveal more of the vast, rocky landscape, proving that even the most majestic wilderness is just a scenic backdrop for urban sprawl.",
-      "humorous_tech": "The jagged rock formations look like a legacy codebase that refused to compile, forcing the team to deploy the entire mountain range to production as a permanent hotfix.",
-      "humorous_non_tech": "It is a beautiful view of rocky mountains and green trees, which is basically just nature's way of showing off while we stare at it and pretend we aren't out of breath from the hike."
+      "formal": "An aerial view captures a rugged mountain range featuring prominent grey granite rock formations and dense green forest cover, with a hazy city skyline visible in the distant background under a pale blue sky.",
+      "sarcastic": "A sweeping aerial view of jagged granite peaks and dense green forest proves that nature's most dramatic geological formations are essentially just a very large, impractical pile of rocks.",
+      "humorous_tech": "The mountain range renders its jagged granite polygons and dense green texture maps with infinite draw distance, while the distant city skyline remains a low-resolution asset blurred by atmospheric fog.",
+      "humorous_non_tech": "These jagged grey rocks are showing off their dramatic views while the city in the distance probably just wishes everyone would come back inside for air conditioning."
     }
   },
   {
     "task_id": "v5",
     "captions": {
-      "formal": "White foamy waves roll onto a dark pebble beach in the foreground, while a steep, grass-covered cliff lines the coastline in the background under a hazy sky.",
-      "sarcastic": "Waves roll onto a pebble beach beneath a green cliff, performing the endless and highly ambitious task of rearranging rocks that have already been moved by every previous wave.",
-      "humorous_tech": "The ocean attempts to deploy a new wave configuration to the pebble beach, but the legacy cliff infrastructure forces an immediate rollback to the previous stable state.",
-      "humorous_non_tech": "The ocean keeps trying to wash away the pebble beach, but the rocks are just sitting there being stubbornly unbothered like a cat refusing to move off your laptop."
+      "formal": "White foamy waves roll onto a dark pebble beach in the foreground, bordered by a steep, vegetation-covered cliff face extending along the coastline in the background.",
+      "sarcastic": "The pebble beach and green cliffs perform a relentless, monotonous loop of crashing waves with the enthusiasm of a screensaver.",
+      "humorous_tech": "The ocean performs a continuous garbage collection cycle, sweeping white foam objects off the dark pebble heap to reclaim memory space along the shoreline.",
+      "humorous_non_tech": "The ocean waves keep rolling onto the grey pebble beach with the same relentless energy as a toddler who just discovered they can open the fridge."
     }
   },
   {
     "task_id": "v6",
     "captions": {
-      "formal": "A high-angle view captures a busy urban intersection in Japan where pedestrians cross wide zebra stripes and various vehicles, including white trucks, buses, and taxis, navigate the streets amidst tall commercial buildings featuring large advertisements.",
-      "sarcastic": "A high-angle view captures the Shibuya scramble intersection where pedestrians and vehicles, including a white delivery truck and an orange bus, alternate between crossing and waiting in a rigidly choreographed dance of urban logistics. The sheer volume of people and traffic suggests that efficiency is the primary religion here, provided everyone agrees to stop moving exactly when the light turns red.",
-      "humorous_tech": "The intersection operates like a production environment where vehicle agents execute their routing logic until the pedestrian signal triggers a mandatory system-wide rollback to clear the crosswalk buffer.",
-      "humorous_non_tech": "It is basically a giant game of real-life Tetris where pedestrians and cars take turns trying not to bump into each other at the busiest intersection in town."
+      "formal": "A high-angle view of a busy urban intersection in Japan featuring a large white Tokyu department store with blue advertisements, where crowds of pedestrians cross wide zebra stripes and vehicles including an orange bus and white trucks navigate the multi-lane roads surrounded by modern high-rise buildings.",
+      "sarcastic": "A white Tokyu department store facade looms over a chaotic intersection where pedestrians and vehicles take turns occupying the same painted stripes with the unearned confidence of a species that invented traffic lights but still treats them as mere suggestions.",
+      "humorous_tech": "The Shibuya scramble crossing operates as a massive garbage collection cycle, pausing all vehicle threads to sweep hundreds of pedestrian objects across the white-striped zebra crossings before releasing the buffered traffic flow.",
+      "humorous_non_tech": "Watching the endless stream of people and cars navigate the massive Shibuya crossing is like observing a very organized ant colony that really needs a coffee break."
     }
   },
   {
     "task_id": "v7",
     "captions": {
-      "formal": "A close-up shot captures a person wearing a striped apron dicing green zucchini into small cubes on a wooden cutting board with a large chef's knife, while a pile of fresh lettuce and a salt shaker sit in the foreground.",
-      "sarcastic": "A person in a striped apron meticulously dices zucchini on a wooden board, only for the camera to abruptly lose interest and focus entirely on a blurry green smear. The culinary precision is impressive until the videographer apparently decides the lettuce is a more compelling subject than the actual cooking.",
-      "humorous_tech": "The chef attempts to refactor the zucchini into uniform microservices, but the deployment to the cutting board results in a fragmented build that requires a manual rollback.",
-      "humorous_non_tech": "Someone is diligently dicing zucchini into tiny perfect cubes, proving that cooking is just 10% eating and 90% trying not to chop your own fingers off while pretending to be a professional chef."
+      "formal": "A close-up shot captures a person wearing a striped apron dicing green zucchini into small cubes on a wooden cutting board using a large chef's knife, with a pile of fresh lettuce and a glass salt shaker visible in the foreground.",
+      "sarcastic": "A chef in a striped apron meticulously dices zucchini on a wooden board with the intense focus usually reserved for defusing explosives.",
+      "humorous_tech": "The chef's knife performs a bulk garbage collection on the zucchini object, freeing up memory on the wooden cutting board before the next render cycle.",
+      "humorous_non_tech": "Someone is diligently dicing zucchini on a wooden board while wearing a striped apron, proving that the hardest part of cooking is pretending you aren't just eating half the vegetables before they even hit the pan."
     }
   },
   {
     "task_id": "v8",
     "captions": {
       "formal": "A male runner wearing a beige tank top and blue shorts sprints from right to left across a red athletic track marked with white lane numbers, passing in front of rows of empty white stadium seats and a green metal fence.",
-      "sarcastic": "A male runner in a beige tank top and blue shorts sprints across a red track marked with white lane numbers, passing rows of empty stadium seats. He appears to be racing with great intensity against the formidable opposition of absolutely no one.",
-      "humorous_tech": "The empty track represents a clean staging environment waiting for deployment, until a single agent sprints through to execute the production build.",
-      "humorous_non_tech": "A runner zooms past the empty stadium seats like he is late for a very important snack, proving that sometimes the only audience you need is your own determination."
+      "sarcastic": "A solitary runner blurs past the numbered lanes of a red track, providing a brief moment of action for the rows of empty white stadium seats that otherwise have nothing to do but stare at the grass.",
+      "humorous_tech": "The runner triggers a race condition on the red track, blurring past the numbered lanes before the empty white spectator seats can resolve the output.",
+      "humorous_non_tech": "A lone runner in blue shorts sprints past the numbered lanes on a red track, briefly interrupting the peaceful emptiness of the stadium seats."
     }
   }
 ]

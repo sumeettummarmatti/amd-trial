@@ -18,12 +18,10 @@ import subprocess
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from PIL import Image
-import imagehash
 
 # ── Model defaults ─────────────────────────────────────────────────────────────
 DEFAULT_VLM_MODEL      = "accounts/fireworks/models/minimax-m3"          # VLM: grounding + captioning
 DEFAULT_FALLBACK_MODEL = "accounts/fireworks/models/qwen3p7-plus"         # fallback
-GROQ_WHISPER_MODEL     = "whisper-large-v3"
 GROQ_BASE_URL          = "https://api.groq.com/openai/v1"
 FIREWORKS_BASE_URL     = "https://api.fireworks.ai/inference/v1/chat/completions"
 GEMINI_BASE_URL        = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
@@ -269,6 +267,18 @@ def build_image_content(frame_paths: list) -> list:
     return content
 
 
+def coerce_caption_text(value) -> str:
+    """Caption values should be strings, but models sometimes return lists/dicts/numbers.
+    Coerce safely instead of throwing, so one odd field doesn't discard a whole response."""
+    if isinstance(value, str):
+        return value.strip().strip('"\'')
+    if isinstance(value, (list, tuple)):
+        return " ".join(str(v) for v in value).strip()
+    if value is None:
+        return ""
+    return str(value).strip()
+
+
 def try_parse_json(raw: str) -> dict | None:
     if not raw:
         return None
@@ -345,9 +355,12 @@ def build_scene_brief(api_key: str, frame_paths: list, vlm_model: str, fallback_
             print(f"  VLM grounding (attempt {attempt + 1}, model={model.split('/')[-1]})...")
             raw = call_fireworks(api_key, model, messages, max_tokens=1024, temperature=0)
             parsed = try_parse_json(raw)
-            if parsed and parsed.get("setting"):
+            if parsed and all(field in parsed for field in REQUIRED_FIELDS) and parsed.get("setting"):
+                if parsed.get("jokeability") not in ("low", "medium", "high"):
+                    parsed["jokeability"] = "medium"
                 return parsed
-            print(f"  [Warning] Grounding incomplete: {str(raw)[:200]}")
+            missing = [f for f in REQUIRED_FIELDS if not parsed or f not in parsed]
+            print(f"  [Warning] Grounding incomplete (missing={missing}): {str(raw)[:200]}")
         except Exception as e:
             print(f"  [Warning] Grounding attempt {attempt + 1} failed: {e}")
             if attempt < 2:
@@ -378,8 +391,10 @@ def generate_captions_batch(api_key: str, vlm_model: str, fallback_model: str,
                 styles_needed = {"formal", "sarcastic", "humorous_tech", "humorous_non_tech"}
                 if styles_needed.issubset(parsed.keys()):
                     for s in styles_needed:
-                        parsed[s] = parsed[s].strip().strip('"\'')
-                    return parsed
+                        parsed[s] = coerce_caption_text(parsed[s])
+                    if all(parsed[s] for s in styles_needed):
+                        return parsed
+                    print(f"  [Warning] Gemma returned empty caption text for one or more styles.")
             print(f"  [Warning] Gemma parse incomplete: {str(raw)[:300]}")
         except Exception as e:
             print(f"  [Warning] Gemma caption generation failed: {e}. Falling back to Fireworks...")
@@ -401,8 +416,10 @@ def generate_captions_batch(api_key: str, vlm_model: str, fallback_model: str,
                 if styles_needed.issubset(parsed.keys()):
                     # Clean up each caption value
                     for s in styles_needed:
-                        parsed[s] = parsed[s].strip().strip('"\'')
-                    return parsed
+                        parsed[s] = coerce_caption_text(parsed[s])
+                    if all(parsed[s] for s in styles_needed):
+                        return parsed
+                    print(f"  [Warning] Fireworks returned empty caption text for one or more styles.")
             print(f"  [Warning] Caption parse incomplete: {str(raw)[:300]}")
         except Exception as e:
             print(f"  [Warning] Caption attempt {attempt + 1} failed: {e}")
@@ -427,16 +444,23 @@ def evaluate_captions(api_key: str, vlm_model: str, frame_paths: list, captions:
 
     try:
         raw = call_fireworks(api_key, vlm_model, messages,
-                             max_tokens=500, temperature=0.1, json_mode=True)
+                             max_tokens=800, temperature=0.1, json_mode=True)
         if not raw:
             return None
         parsed = try_parse_json(raw)
         if parsed:
-            # Normalize all keys to lowercase
+            # Normalize all keys to lowercase; coerce scores to float defensively
             normalized = {}
             for k, v in parsed.items():
                 if isinstance(v, dict):
-                    normalized[k.lower()] = {sk.lower(): float(sv) for sk, sv in v.items()}
+                    scores = {}
+                    for sk, sv in v.items():
+                        try:
+                            scores[sk.lower()] = max(0.0, min(1.0, float(sv)))
+                        except (TypeError, ValueError):
+                            print(f"  [Warning] Non-numeric eval score for {k}.{sk}={sv!r}, defaulting to 1.0")
+                            scores[sk.lower()] = 1.0
+                    normalized[k.lower()] = scores
                 else:
                     normalized[k.lower()] = v
             return normalized

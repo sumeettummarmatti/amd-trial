@@ -17,7 +17,7 @@ RUN pip install --no-cache-dir --upgrade pip \
     && pip install --no-cache-dir -r requirements.txt
 
 # ── Application code ────────────────────────────────────────────────────────────
-COPY agent.py .
+COPY agent2.py .
 
 # NOTE: .env is intentionally NOT copied here.
 # Credentials are baked in via ENV below (required by judging harness).
@@ -32,4 +32,4 @@ ENV VLM_API_KEY=fw_4PNz49oP4VXuBE7LWzETu9
 ENV GROQ_API_KEY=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
 
 # ── Entrypoint ──────────────────────────────────────────────────────────────────
-ENTRYPOINT ["python3", "/app/agent.py"]
+ENTRYPOINT ["python3", "/app/agent2.py"]

@@ -2,10 +2,73 @@
   {
     "task_id": "v1",
     "captions": {
-      "formal": "A wide urban avenue is lined with trees displaying vibrant autumn foliage, with high-rise apartment buildings rising in the background. Cars move rapidly along the road in multiple lanes, creating motion blur that conveys a busy, bright daylight atmosphere.",
-      "sarcastic": "I watched the commuters smear into a vibrant blur against the autumn trees, noting their impressive ability to make a mundane traffic jam look like an Olympic sprint. It takes a special kind of dedication to channel that much raw kinetic energy into merely reaching the next red light.",
-      "humorous_tech": "Trying to render this many yellow pixels at once clearly crashed my GPU. The motion blur on these cars suggests someone forgot to optimize the frame rate. 404: Stillness not found.",
-      "humorous_non_tech": "The autumn trees are serving peaceful, picturesque vibes, but the traffic is giving off major \"everyone is aggressively speeding to get to the exact same red light\" energy. I watched all those cars blur by and realized my own life only moves this fast when I'm frantically looking for my keys."
+      "formal": "Vehicles travel in both directions along a multi-lane urban arterial road, with a bus moving among the traffic flow. High-rise residential towers line the corridor, while trees bearing yellow autumn foliage stand at the street edge and mountains appear in the distant background. Long shadows cast across the pavement indicate low-angle sunlight, and motion blur on the moving vehicles conveys active traffic progression through the intersection.",
+      "sarcastic": "The bus commits to its lane with the resolve of someone who has already missed three exits and refuses to acknowledge it. Meanwhile, the cars beneath the yellow trees race toward the same high-rises they left that morning, as if the mountains in the distance might offer different answers this time.",
+      "humorous_tech": "Traffic.exe running in golden hour mode; all processes moving at optimal velocity with zero deadlock at the intersection. The bus maintains its scheduled thread while sedans execute asynchronous lane changes across the autumn-rendered buffer. Background mountain assets remain static as designed, with streetlights patiently awaiting their dusk cron job to initialize.",
+      "humorous_non_tech": "The bus and cars crawl along the multi-lane road as if the traffic lights were personally offended by their presence. Autumn trees and high-rises watch in silent judgment while the mountains in the distance offer no help whatsoever."
+    }
+  },
+  {
+    "task_id": "v2",
+    "captions": {
+      "formal": "An orange kitten moves through a shaded outdoor area beneath leafy vegetation, proceeding across the dirt ground toward the camera with its tail raised. The subject maintains a direct forward trajectory through the dappled sunlight and surrounding foliage.",
+      "sarcastic": "The orange kitten advances through the undergrowth with the solemn urgency of someone who has never once been late to an appointment that didn't exist. Its tail rises in greeting, or perhaps in quiet triumph, having successfully navigated the treacherous three-foot commute from shadow to slightly different shadow.",
+      "humorous_tech": "The orange process spawns a new thread through the foliage stack, tail pointer raised to indicate ready state. Garbage collection has been scheduled for later; for now, the kitten maintains steady heap allocation of sunlight across its fur buffer.",
+      "humorous_non_tech": "Tail up, paws dirty, absolutely no plan whatsoever. That orange fluff is basically a tiny landlord inspecting a property he already owns. The bushes are just his unpaid interns."
+    }
+  },
+  {
+    "task_id": "v3",
+    "captions": {
+      "formal": "The subject sits at a white desk and operates a computer, typing on the keyboard while facing the monitor. The workspace contains standard office furnishings, including a black chair, a potted plant, and overhead circular lighting. The setting remains consistent throughout, with glass partitions visible in the background.",
+      "sarcastic": "The woman sits at her desk, typing with the quiet conviction of someone who has definitely read every email she's about to send. The potted plant behind her absorbs fluorescent light and the occasional glance, performing photosynthesis with more job security than most.",
+      "humorous_tech": "Her commit history reveals a persistent green streak, though the local branch remains suspiciously quiet. The circular overhead arrays appear to be running a successful while loop of illumination, yet the potted plant in the corner has clearly been deprecated from the watering schedule.",
+      "humorous_non_tech": "She's typing like the deadline is a personal suggestion and the plant is silently judging the whole performance. The overhead lights are giving main character energy, but the tangled cables on the desk tell a different story. Somewhere between the keyboard clicks and the neutral walls, adulthood is happening one spreadsheet at a time."
+    }
+  },
+  {
+    "task_id": "v4",
+    "captions": {
+      "formal": "The camera traverses the mountainous terrain at elevation, revealing forested slopes and exposed rocky peaks. Distant atmospheric haze partially obscures the horizon, where a developed area is visible. The sequence proceeds under clear, sunlit conditions.",
+      "sarcastic": "The camera glides over the mountains with the unhurried pace of someone who has absolutely nowhere to be and nothing to prove. Below, the forest holds its ground in stubborn silence while the distant city waits, presumably, for someone to finally acknowledge its polite existence.",
+      "humorous_tech": "The mountain range runs a recursive terrain.render() loop with infinite draw distance, though the distant cityscape remains stuck at LOD 0. Atmospheric haze.exe has been background-processing for millennia without a single timeout.",
+      "humorous_non_tech": "Nature's way of flexing without even trying: entire mountain ranges just sitting there looking photogenic while some city in the distance pretends it isn't jealous. The trees clearly got the memo about layering, but the rocks decided minimalism was more their thing."
+    }
+  },
+  {
+    "task_id": "v5",
+    "captions": {
+      "formal": "Ocean waves advance and recede across a pebble shore, breaking into white foam that spreads briefly before withdrawing. The water repeats this cyclic motion beneath grass-covered cliffs, with mist visible at the cliff base. The scene maintains a consistent daylight illumination and muted blue-green and gray coloration throughout.",
+      "sarcastic": "The waves commit to the shore with the enthusiasm of someone who remembered they left the stove on, retreating just as the pebbles begin to believe this relationship might go somewhere. Meanwhile the cliffs maintain their green, silent vigil—the eternal audience to an ocean that cannot quite finish a sentence.",
+      "humorous_tech": "The tide runs a recursive loop, pushing commits of foam to the shore before rolling back to merge with the main branch. Each wave appears to query the same pebble database and retrieve identical results, yet no timeout interrupts the tranquil execution. The cliffs observe in silent code review, offering neither approval nor rejection of this ancient, flawless routine.",
+      "humorous_non_tech": "The ocean keeps rolling up to the pebbles like it's got something important to say, then immediately forgets and shuffles back. Typical. Meanwhile the cliffs just stand there in their misty green sweater, pretending not to notice the water's been doing this for approximately forever."
+    }
+  },
+  {
+    "task_id": "v6",
+    "captions": {
+      "formal": "Vehicles and pedestrians move through the intersection in continuous flow, with crowds crossing simultaneously during signal changes while traffic proceeds in multiple directions. The surrounding commercial structures, digital displays, and traffic infrastructure remain static as the subjects transit the space. Overcast conditions illuminate the dense urban environment throughout the sequence.",
+      "sarcastic": "The pedestrians stand motionless at the curb, collectively agreeing that arriving seventeen seconds later constitutes an unacceptable loss of productivity. Then the signal changes, and the same individuals surge forward with the synchronized urgency of salmon who have all simultaneously remembered their shared appointment upstream. Meanwhile, the vehicles continue their perpetual orbit, each driver privately convinced that this intersection, unlike the previous four, will be the one that moves.",
+      "humorous_tech": "The entire intersection runs on a single thread and nobody thought to implement mutex locks. Pedestrians and vehicles keep spawning into the same memory address, yet somehow the garbage collector hasn't crashed the whole system. Perhaps chaos is simply the production environment's default state.",
+      "humorous_non_tech": "The entire city population apparently got the same memo to be somewhere five minutes ago. Pedestrians play human Tetris across the crosswalk while cars, buses, and that one determined bicyclist all pretend everyone has the right of way. Somewhere in that crowd is a person who just wanted to grab coffee and is now starring in an accidental flash mob."
+    }
+  },
+  {
+    "task_id": "v7",
+    "captions": {
+      "formal": "The subject's hands execute repeated vertical chopping motions with a large kitchen knife, reducing the cucumber to uniform pieces on the wooden cutting board. The diced vegetable accumulates in a central pile before the subject transfers the pieces using the flat of the blade. The action occurs within a food preparation area containing additional cooking tools and fresh vegetables.",
+      "sarcastic": "The cucumber, having committed the crime of being crisp and green, meets its end in a flurry of judicial chopping. The knife lifts its horizontal tray of diced evidence with the satisfaction of a bureaucrat who has finally processed the paperwork. Somewhere in the green blur of aftermath, a salad dreams of becoming inevitable.",
+      "humorous_tech": "The developer committed a clean slice to the cucumber branch, then attempted to merge the diced pieces directly into the pan repository. Unfortunately, the final push encountered an unexpected merge conflict with a rogue lettuce overlay that rendered the entire frame buffer unreadable.",
+      "humorous_non_tech": "The cucumber never saw it coming. One minute it's living its best life on the cutting board, next minute it's getting diced into oblivion by a knife that thinks it's a helicopter. Somewhere in the background, the lettuce is having an existential crisis."
+    }
+  },
+  {
+    "task_id": "v8",
+    "captions": {
+      "formal": "The runner traverses the track at elevated velocity, evidenced by motion blur across the frame. The stadium seating remains unoccupied throughout the sequence, with bright daylight conditions persisting. The subject maintains forward momentum along the designated lane without interruption.",
+      "sarcastic": "The runner treats the empty bleachers to a performance no one asked for, at a speed that suggests the finish line owes money. The stadium seats, in their infinite rows of plastic indifference, remain the most attentive audience imaginable.",
+      "humorous_tech": "The runner's cache cleared the stadium's empty seats in a single render cycle. Motion blur confirmed: this thread was definitely not running in the background.",
+      "humorous_non_tech": "The runner is out here absolutely gassing it past rows of empty bleachers, as if the imaginary crowd is going absolutely wild. Those seats are so unbothered, so neutral, probably wondering why someone would show up to sprint like a medal depends on it when literally nobody asked. The motion blur says \"Olympic trials,\" but the vacant stadium says \"Tuesday at 11am."
     }
   }
 ]

@@ -9,7 +9,7 @@ FROM --platform=linux/amd64 python:3.11-slim
 # by anyone who pulls the image (e.g. `docker history --no-trunc <image>`).
 # Use a key with spend limits/scoped permissions, and rotate it once judging
 # for this submission is complete.
-ENV FIREWORKS_API_KEY=fw_U2NJKuLVKSsAKxNyKw8MkS
+ENV FIREWORKS_API_KEY=put_here
 
 # Install FFmpeg, runtime libraries, and temporary build tools for faster-whisper/CTranslate2.
 RUN apt-get update && apt-get install -y --no-install-recommends \

@@ -1,5 +1,7 @@
 # 🎬 Video Captioning Agent — Backend
 
+![Architecture Diagram](assets/architecture.png)
+
 The backend engine behind the video captioning app. The frontend gives the user a simple choice — **paste a video URL or upload a local file**, drop in an **API key**, hit **Generate** — and this is everything that happens between that click and four finished captions landing back on screen.
 
 ```

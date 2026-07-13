@@ -22,7 +22,9 @@ import imagehash
 from fireworks.client import Fireworks
 
 # ── Constants ──────────────────────────────────────────────────────────────────
-GROUNDING_PROMPT = """You are a factual visual grounding system. You will be shown a sequence of \
+GROUNDING_PROMPT = """OUTPUT RULE: Your response must begin with '{' and end with '}'. Do NOT write any preamble, explanation, analysis, or reasoning text before or after the JSON object. Any response that does not start with '{' is invalid.
+
+You are a factual visual grounding system. You will be shown a sequence of \
 keyframes sampled from a short video clip, in chronological order.
 
 Describe ONLY what is visually observable. Do not speculate, do not add humor, \
@@ -61,7 +63,7 @@ glitchy piece of tech can all be "high" just as easily as an animal clip.
 Actively check the visual behavior against all three levels above before \
 choosing — do not default to "low" or "medium" out of caution.
 
-Respond with the JSON object only.
+Respond with the JSON object only. Do not write anything before '{'.
 """
 
 STYLE_PROMPTS = {
@@ -74,12 +76,14 @@ STYLE_PROMPTS = {
     "sarcastic": (
         "Write a sarcastic caption — dry, ironic, lightly mocking, grounded in the "
         "SPECIFIC action described, not generic. "
+        "Write in third-person only — never use 'I', 'me', 'my', 'we', or 'you'. "
         "Example of this WRITING STYLE only (unrelated content — do not reuse or "
         "reference this sentence, it exists only to show you the tone): "
         "'The pigeon surveys its kingdom of one park bench with the confidence of a landlord.'"
     ),
     "humorous_tech": (
         "Write a funny caption using technology/programming references or metaphors. "
+        "Write in third-person only — never use 'I', 'me', 'my', 'we', or 'you'. "
         "Example of this WRITING STYLE only (unrelated content — do not reuse or "
         "reference this sentence, it exists only to show you the tone): "
         "'404: graceful landing not found.'"
@@ -87,6 +91,7 @@ STYLE_PROMPTS = {
     "humorous_non_tech": (
         "Write a funny, everyday-humor caption — no technical jargon, relatable and "
         "light-hearted. "
+        "Write in third-person only — never use 'I', 'me', 'my', 'we', or 'you'. "
         "Example of this WRITING STYLE only (unrelated content — do not reuse or "
         "reference this sentence, it exists only to show you the tone): "
         "'Confidence level: main character. Execution level: blooper reel.'"
@@ -103,12 +108,21 @@ JPEG_QUALITY = 85
 MAX_TOKENS = 2048
 REQUEST_TIMEOUT_S = 60
 
-# Default fallbacks (override via environment variables)
-DEFAULT_VLM_MODEL     = "accounts/fireworks/models/qwen3p7-plus"  # vision — grounding stage
-DEFAULT_CAPTION_MODEL = "accounts/fireworks/models/qwen3p7-plus"  # text — caption stage (thinking disabled)
-DEFAULT_DA_MODEL      = "accounts/fireworks/models/qwen3p7-plus"  # text — devil's advocate QA (Fireworks, same key)
+# Model config — VLM grounding + caption writing use Kimi.
+DEFAULT_VLM_MODEL     = "accounts/fireworks/models/kimi-k2p6"     # vision — grounding stage
+DEFAULT_CAPTION_MODEL = "accounts/fireworks/models/kimi-k2p6"     # text — caption stage (thinking disabled)
 FIREWORKS_API_URL     = "https://api.fireworks.ai/inference/v1/chat/completions"
-DA_TIMEOUT_S          = 60
+
+# Devil's Advocate QA: two independent implementations, tried in the order
+# given by DA_PROVIDER_ORDER (comma-separated env var, default below). This
+# lets you swap which one is primary vs. fallback for testing without
+# touching any code — just change the env var.
+DA_MODEL_FIREWORKS   = "accounts/fireworks/models/qwen3p7-plus"  # different model from Kimi — avoids grading its own homework
+DA_MODEL_GEMMA       = "gemma-4-26b-it"
+GEMMA_BASE_URL       = "https://generativelanguage.googleapis.com/v1beta/openai"  # OpenAI-compatible endpoint
+DA_TIMEOUT_S         = 60
+GEMMA_TIMEOUT_S      = 120  # Gemma 26B is slower — give it more time
+DEFAULT_DA_ORDER     = "fireworks,gemma"  # first = primary, second = fallback
 
 DEVILS_ADVOCATE_EXPECTED_STYLES = (
     "formal",
@@ -155,22 +169,42 @@ def dedup_frames(frame_paths: list) -> list:
 
 
 def extract_keyframes(video_path: str, out_dir: Path, max_frames: int) -> list:
+    """
+    Segment-based extraction: pick `max_frames` timestamps evenly spaced across
+    the FULL duration of the clip, and grab exactly one frame at each via ffmpeg
+    seeking. Ensures long clips (30s-2min hidden set) get coverage across their
+    whole length instead of biasing toward the start.
+    """
     out_dir.mkdir(parents=True, exist_ok=True)
-    output_pattern = str(out_dir / "frame_%03d.jpg")
-    cmd = [
-        "ffmpeg", "-y",
-        "-i", str(video_path),
-        "-vf", f"fps={max_frames / 6:.2f}",
-        output_pattern
-    ]
-    print(f"FFMPEG: {' '.join(cmd)}")
-    result = subprocess.run(cmd, capture_output=True, text=True)
-    if result.returncode != 0:
-        print(f"[Error] FFMPEG failed: {result.stderr}", file=sys.stderr)
+    duration = get_duration_seconds(video_path)
+    buffer = duration * 0.05
+    usable_start = buffer
+    usable_end = max(duration - buffer, buffer + 0.1)
+    span = max(usable_end - usable_start, 0.1)
+
+    frame_paths = []
+    for i in range(max_frames):
+        ts = usable_start + span * (i / max(max_frames - 1, 1))
+        out_path = out_dir / f"frame_{i:03d}.jpg"
+        cmd = [
+            "ffmpeg", "-y",
+            "-ss", str(ts),
+            "-i", str(video_path),
+            "-frames:v", "1",
+            "-q:v", "3",
+            str(out_path),
+        ]
+        result = subprocess.run(cmd, capture_output=True, text=True)
+        if out_path.exists():
+            frame_paths.append(str(out_path))
+        else:
+            print(f"[Warning] Failed to extract frame at t={ts:.2f}s: {result.stderr[:200]}", file=sys.stderr)
+
+    if not frame_paths:
         return []
-    frames = sorted(out_dir.glob("frame_*.jpg"))
-    frame_paths = dedup_frames([str(f) for f in frames])
-    return frame_paths[:max_frames]
+
+    frame_paths = dedup_frames(frame_paths)
+    return frame_paths
 
 
 def load_and_resize(path: str, max_side: int = IMAGE_MAX_SIDE) -> Image.Image:
@@ -189,13 +223,11 @@ def try_parse_json(raw_text: str):
 
     text = raw_text.strip()
 
-    # 1. Direct parse
     try:
         return json.loads(text)
     except json.JSONDecodeError:
         pass
 
-    # 2. Strip markdown fences
     if "```json" in text:
         text = text.split("```json")[1].split("```")[0].strip()
     elif "```" in text:
@@ -206,7 +238,6 @@ def try_parse_json(raw_text: str):
     except json.JSONDecodeError:
         pass
 
-    # 3. Find the outermost JSON object (handles preamble text)
     match = re.search(r'(\{.*\})', text, re.DOTALL)
     if match:
         try:
@@ -261,37 +292,33 @@ def strip_emojis(text: str) -> str:
     return re.sub(r" {2,}", " ", _EMOJI_RE.sub("", text)).strip()
 
 
-# ── Devil's Advocate Critique & QA (Fireworks) ─────────────────────────────────
+# ── Devil's Advocate Critique & QA ──────────────────────────────────────────────
 
-def _build_devils_advocate_messages(scene_brief: dict, captions: dict) -> list:
-    """
-    Style-aware prompt. Formal = strict factual. Humorous = lenient creative.
-    All runs via VLM_API_KEY on Fireworks — no separate credential needed.
-    """
-    strictness = {
+def _da_strictness_guide() -> dict:
+    return {
         "formal":            "STRICT: every claim must map directly to scene_brief. No invention.",
         "sarcastic":         "MODERATE: exaggeration/irony allowed; scene setting and main action must be recognisable.",
         "humorous_tech":     "LENIENT: tech metaphors expected; flag only if the scene is completely misrepresented.",
         "humorous_non_tech": "LENIENT: everyday humor welcome; flag only if the scene is completely misrepresented.",
     }
-    system_prompt = (
-        "You are a caption QA model. Apply per-style strictness levels. "
-        "Return a corrected_caption ONLY when a genuine fix is needed. "
-        "Never include emojis. Respond with a valid JSON object only — no markdown, no explanation."
-    )
-    user_prompt = {
+
+
+def _da_user_payload(scene_brief: dict, captions: dict) -> dict:
+    return {
         "task": (
             "Evaluate each caption against scene_brief using the strictness guide. "
             "If acceptable, set corrected_caption to the original unchanged. "
             "If a fix is needed, rewrite cleanly: plain prose, 2-3 sentences, no emojis, no labels."
         ),
-        "style_strictness_guide": strictness,
+        "style_strictness_guide": _da_strictness_guide(),
         "correction_rules": [
             "formal: flag any claim without direct visual evidence in scene_brief.",
             "sarcastic: flag only if the main setting/action is misrepresented.",
             "humorous_tech, humorous_non_tech: flag only if describing a completely different scene.",
             "tone_score 1-5 (5=perfect match). Correct if tone_score < 4.",
             "corrected_caption: plain text, no labels, no emojis, 2-3 sentences.",
+            "First-person violation: if the caption uses 'I', 'me', 'my', 'we', or 'you' in any style, set tone_score=1 and rewrite in third-person.",
+            "Fleeting-subject violation: if the caption builds its joke or main observation around a subject that appears only briefly in scene_brief (not listed as a primary subject or key action), flag it and rewrite to focus on what is dominant throughout.",
         ],
         "output_schema": {
             "<style_name>": {
@@ -304,14 +331,22 @@ def _build_devils_advocate_messages(scene_brief: dict, captions: dict) -> list:
         "scene_brief": scene_brief,
         "captions":    captions,
     }
+
+
+def _build_devils_advocate_messages(scene_brief: dict, captions: dict) -> list:
+    """Fireworks-style chat messages (system + user)."""
+    system_prompt = (
+        "You are a caption QA model. Apply per-style strictness levels. "
+        "Return a corrected_caption ONLY when a genuine fix is needed. "
+        "Never include emojis. Respond with a valid JSON object only — no markdown, no explanation."
+    )
     return [
         {"role": "system", "content": system_prompt},
-        {"role": "user",   "content": json.dumps(user_prompt, ensure_ascii=False)},
+        {"role": "user",   "content": json.dumps(_da_user_payload(scene_brief, captions), ensure_ascii=False)},
     ]
 
 
 def _post_devils_advocate_fireworks(messages: list, api_key: str) -> str:
-    """POST to Fireworks for the DA pass (thinking disabled, temperature 0)."""
     resp = requests.post(
         FIREWORKS_API_URL,
         headers={
@@ -319,9 +354,9 @@ def _post_devils_advocate_fireworks(messages: list, api_key: str) -> str:
             "Content-Type":  "application/json",
         },
         json={
-            "model":       DEFAULT_DA_MODEL,
+            "model":       DA_MODEL_FIREWORKS,
             "messages":    messages,
-            "max_tokens":  2048,
+            "max_tokens":  4096,
             "temperature": 0,
             "thinking":    {"type": "disabled"},
         },
@@ -331,8 +366,43 @@ def _post_devils_advocate_fireworks(messages: list, api_key: str) -> str:
     return resp.json()["choices"][0]["message"]["content"]
 
 
+def _post_devils_advocate_gemma(scene_brief: dict, captions: dict, google_api_key: str) -> str:
+    """
+    Same DA task, sent to Gemma 4 via Google's OpenAI-compatible endpoint.
+    Uses response_format json_object to force pure JSON output — no bullet
+    points, no preamble. Fireworks DA path is completely unaffected.
+    """
+    system_prompt = (
+        "You are a caption QA model. Evaluate each caption against the scene description. "
+        "Return a corrected_caption ONLY when a genuine fix is needed. "
+        "Never include emojis. Output a valid JSON object only."
+    )
+    user_payload = _da_user_payload(scene_brief, captions)
+
+    resp = requests.post(
+        f"{GEMMA_BASE_URL}/chat/completions",
+        headers={
+            "Authorization": f"Bearer {google_api_key}",
+            "Content-Type": "application/json",
+        },
+        json={
+            "model": DA_MODEL_GEMMA,
+            "messages": [
+                {"role": "system", "content": system_prompt},
+                {"role": "user",   "content": json.dumps(user_payload, ensure_ascii=False)},
+            ],
+            "max_tokens": 4096,
+            "temperature": 0,
+            "response_format": {"type": "json_object"},
+        },
+        timeout=GEMMA_TIMEOUT_S,
+    )
+    resp.raise_for_status()
+    return resp.json()["choices"][0]["message"]["content"]
+
+
 def _extract_devils_advocate_json_obj(text: str) -> dict:
-    """Robustly extract JSON from the DA response."""
+    """Robustly extract JSON from a DA response — shared by both providers."""
     text = re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL).strip()
     text = re.sub(r"```(?:json)?\s*", "", text).replace("```", "").strip()
     try:
@@ -357,21 +427,10 @@ def _extract_devils_advocate_json_obj(text: str) -> dict:
     raise ValueError(f"DA: could not parse JSON from: {text[:300]}")
 
 
-def run_devils_advocate_pass(scene_brief: dict, captions: dict, api_key: str) -> dict:
-    """
-    One Fireworks call critiques all captions; returns per-style verdicts dict.
-    Keys per style: tone_score, factual_ok, issues, original, final_caption, was_corrected.
-    """
-    if not isinstance(scene_brief, dict):
-        raise ValueError("scene_brief must be a dict")
-    if not isinstance(captions, dict) or not captions:
-        raise ValueError("captions must be a non-empty dict")
-
-    messages    = _build_devils_advocate_messages(scene_brief, captions)
-    raw_content = _post_devils_advocate_fireworks(messages, api_key)
-    raw_content = re.sub(r"^caption\s*:\s*", "", raw_content, flags=re.IGNORECASE).strip()
-    parsed      = _extract_devils_advocate_json_obj(raw_content)
-
+def _verdicts_from_parsed(parsed: dict, captions: dict) -> dict:
+    """Shared post-processing: turn a parsed {style: {...}} dict into the
+    verdicts structure the rest of the pipeline expects, regardless of which
+    provider produced it."""
     verdicts = {}
     for style, original in captions.items():
         raw = parsed.get(style, {}) if isinstance(parsed, dict) else {}
@@ -405,13 +464,70 @@ def run_devils_advocate_pass(scene_brief: dict, captions: dict, api_key: str) ->
             "final_caption": final_caption,
             "was_corrected": final_caption != original,
         }
-
     return verdicts
+
+
+def _run_da_fireworks(scene_brief: dict, captions: dict, api_key: str) -> dict:
+    messages    = _build_devils_advocate_messages(scene_brief, captions)
+    raw_content = _post_devils_advocate_fireworks(messages, api_key)
+    raw_content = re.sub(r"^caption\s*:\s*", "", raw_content, flags=re.IGNORECASE).strip()
+    parsed      = _extract_devils_advocate_json_obj(raw_content)
+    return _verdicts_from_parsed(parsed, captions)
+
+
+def _run_da_gemma(scene_brief: dict, captions: dict, google_api_key: str) -> dict:
+    raw_content = _post_devils_advocate_gemma(scene_brief, captions, google_api_key)
+    raw_content = re.sub(r"^caption\s*:\s*", "", raw_content, flags=re.IGNORECASE).strip()
+    parsed      = _extract_devils_advocate_json_obj(raw_content)
+    return _verdicts_from_parsed(parsed, captions)
+
+
+def run_devils_advocate_pass(scene_brief: dict, captions: dict, api_key: str,
+                              google_api_key: str = None, provider_order: str = None) -> dict:
+    """
+    Tries DA providers in the order given by `provider_order` (comma-separated,
+    e.g. "fireworks,gemma" or "gemma,fireworks"), falling through to the next
+    one if a provider errors. If Gemma is listed but no google_api_key is set,
+    it's skipped automatically (not treated as a failure).
+
+    Swap primary/fallback for testing via the DA_PROVIDER_ORDER env var —
+    no code changes needed.
+    """
+    if not isinstance(scene_brief, dict):
+        raise ValueError("scene_brief must be a dict")
+    if not isinstance(captions, dict) or not captions:
+        raise ValueError("captions must be a non-empty dict")
+
+    order = [p.strip().lower() for p in (provider_order or DEFAULT_DA_ORDER).split(",") if p.strip()]
+
+    last_error = None
+    for provider in order:
+        if provider == "fireworks":
+            try:
+                return _run_da_fireworks(scene_brief, captions, api_key)
+            except Exception as e:
+                print(f"[Warning] DA via Fireworks ({DA_MODEL_FIREWORKS}) failed: {e}", file=sys.stderr)
+                last_error = e
+        elif provider == "gemma":
+            if not google_api_key:
+                print("[Info] DA via Gemma skipped — GOOGLE_API_KEY not set.")
+                continue
+            try:
+                return _run_da_gemma(scene_brief, captions, google_api_key)
+            except Exception as e:
+                print(f"[Warning] DA via Gemma ({DA_MODEL_GEMMA}) failed: {e}", file=sys.stderr)
+                last_error = e
+        else:
+            print(f"[Warning] Unknown DA provider '{provider}' in DA_PROVIDER_ORDER — skipping.")
+
+    # Every listed provider failed or was unavailable — raise so the caller's
+    # existing except block retains the original, uncorrected captions.
+    raise ValueError(f"All DA providers in order {order} failed or were unavailable. Last error: {last_error}")
 
 
 # ── Stage 1: VLM grounding ─────────────────────────────────────────────────────
 
-def build_scene_brief(fw_client: Fireworks, frame_paths: list, model: str) -> dict:
+def build_scene_brief(api_key: str, frame_paths: list, model: str) -> dict:
     """Send keyframes to the Fireworks VLM and return a structured scene brief dict."""
     images = [load_and_resize(p) for p in frame_paths]
 
@@ -429,14 +545,24 @@ def build_scene_brief(fw_client: Fireworks, frame_paths: list, model: str) -> di
     for attempt in range(max_retries):
         try:
             print(f"Calling Fireworks VLM (attempt {attempt + 1}/{max_retries})...")
-            response = fw_client.chat.completions.create(
-                model=model,
-                messages=[{"role": "user", "content": content}],
-                max_tokens=MAX_TOKENS,
-                temperature=0,
-                request_timeout=REQUEST_TIMEOUT_S,
+            resp = requests.post(
+                "https://api.fireworks.ai/inference/v1/chat/completions",
+                headers={
+                    "Authorization": f"Bearer {api_key}",
+                    "Content-Type": "application/json",
+                },
+                json={
+                    "model": model,
+                    "messages": [{"role": "user", "content": content}],
+                    "max_tokens": MAX_TOKENS,
+                    "temperature": 0,
+                    "thinking": {"type": "disabled"},
+                    "response_format": {"type": "json_object"},
+                },
+                timeout=REQUEST_TIMEOUT_S,
             )
-            raw_text = response.choices[0].message.content.strip()
+            resp.raise_for_status()
+            raw_text = resp.json()["choices"][0]["message"]["content"].strip()
 
             parsed = try_parse_json(raw_text)
             if parsed:
@@ -464,18 +590,14 @@ def build_scene_brief(fw_client: Fireworks, frame_paths: list, model: str) -> di
 
 def strip_thinking(text: str) -> str:
     """Extract the final clean caption from a response that may contain reasoning."""
-    # 1. Remove explicit <think>...</think> blocks
     text = re.sub(r'<think>.*?</think>', '', text, flags=re.DOTALL).strip()
 
-    # 2. If the model wrapped the caption in quotes, extract the longest quoted block
-    #    that looks like a proper caption (>= 40 chars and ends with a period/!/?)
     quoted = re.findall(r'"([^"]{40,})"', text)
     for q in reversed(quoted):
         q = q.strip()
         if q and q[-1] in '.!?':
             return q
 
-    # 3. Paragraph-based extraction
     thinking_starters = (
         "thinking", "let me", "okay", "alright", "step", "analyze",
         "1.", "2.", "3.", "4.", "5.", "6.", "7.", "8.", "9.",
@@ -487,13 +609,10 @@ def strip_thinking(text: str) -> str:
 
     def _is_reasoning(line: str) -> bool:
         l = line.strip().lower()
-        # numbered checklist items: "6. **...**"
         if re.match(r'^\d+[.)]\.?\s', l):
             return True
-        # checklist lines ending with "? Yes" / "? No" / ": Yes"
         if re.search(r'[?:] (yes|no)\.?$', l):
             return True
-        # lines with -> (evaluation arrows)
         if '->' in line:
             return True
         return any(l.startswith(s) for s in thinking_starters)
@@ -503,15 +622,12 @@ def strip_thinking(text: str) -> str:
     if not paragraphs:
         return ""
 
-    # Return first paragraph if it reads like clean prose
     first_line = paragraphs[0].splitlines()[0].strip()
     if not _is_reasoning(first_line) and not paragraphs[0].endswith(':'):
         candidate = paragraphs[0].strip('"\'  ')
-        # Reject if it's very short or ends with a reasoning-style marker
         if len(candidate) >= 30 and candidate[-1] in '.!?"':
             return candidate
 
-    # Find the last paragraph that looks like a genuine caption
     for para in reversed(paragraphs):
         first = para.splitlines()[0].strip()
         if _is_reasoning(first):
@@ -522,7 +638,6 @@ def strip_thinking(text: str) -> str:
         if len(para) >= 30 and para[-1] in '.!?':
             return para
 
-    # Fallback: last paragraph
     return paragraphs[-1].strip('"\' ')
 
 
@@ -540,8 +655,12 @@ def generate_caption(api_key: str, caption_model: str, description: str, style_k
     prompt = (
         f"{style_prompt}\n\n"
         f"Video scene:\n{description}\n\n"
-        f"Write a caption of 2-3 sentences as if you personally watched it.{variety_note} "
-        f"Do not include any emojis in the caption. "
+        f"Write a caption of 2-3 sentences.{variety_note} "
+        f"IMPORTANT: Base the caption on the DOMINANT subjects and actions that are present "
+        f"throughout most of the video — do NOT build the joke or observation around any subject "
+        f"that appears only briefly or in the background. "
+        f"Write in third-person only — never use 'I', 'me', 'my', 'we', or 'you'. "
+        f"Do not include any emojis. "
         f"Never mention computer vision, models, detection, or uncertainty.\n\n"
         f"Caption:"
     )
@@ -566,10 +685,8 @@ def generate_caption(api_key: str, caption_model: str, description: str, style_k
             )
             resp.raise_for_status()
             raw = resp.json()["choices"][0]["message"]["content"].strip()
-            # Strip "Caption:" prefix if the model echoed our prompt suffix
             raw = re.sub(r'^caption\s*:\s*', '', raw, flags=re.IGNORECASE)
             caption_output = strip_thinking(raw)
-            # Strip emojis from generated captions
             caption_output = strip_emojis(caption_output)
             if caption_output:
                 return caption_output
@@ -585,7 +702,8 @@ def generate_caption(api_key: str, caption_model: str, description: str, style_k
 
 # ── Task orchestration ─────────────────────────────────────────────────────────
 
-def process_task(task: dict, fw_client: Fireworks, vlm_model: str, caption_model: str, api_key: str) -> dict:
+def process_task(task: dict, fw_client: Fireworks, vlm_model: str, caption_model: str,
+                  api_key: str, google_api_key: str, da_provider_order: str) -> dict:
     """Process a single task end-to-end. Designed to run safely in its own thread."""
     task_id   = task.get("task_id")
     video_url = task.get("video_url")
@@ -596,7 +714,6 @@ def process_task(task: dict, fw_client: Fireworks, vlm_model: str, caption_model
     with tempfile.TemporaryDirectory() as temp_dir:
         temp_path = Path(temp_dir)
 
-        # Download or resolve video file
         if video_url.startswith(("http://", "https://")):
             video_local_path = temp_path / f"video_{task_id}.mp4"
             download_clip(video_url, video_local_path)
@@ -605,7 +722,6 @@ def process_task(task: dict, fw_client: Fireworks, vlm_model: str, caption_model
             if not video_local_path.exists():
                 raise FileNotFoundError(f"Local video not found: {video_local_path}")
 
-        # Extract keyframes
         duration   = get_duration_seconds(str(video_local_path))
         max_frames = int(min(6, max(4, round(duration / 20))))
 
@@ -617,12 +733,10 @@ def process_task(task: dict, fw_client: Fireworks, vlm_model: str, caption_model
 
         print(f"[{task_id}] {len(frame_paths)} keyframes extracted (duration={duration:.1f}s).")
 
-        # Stage 1 — VLM grounding
-        brief       = build_scene_brief(fw_client, frame_paths, vlm_model)
+        brief       = build_scene_brief(api_key, frame_paths, vlm_model)
         jokeability = brief.get("jokeability", "medium")
         print(f"[{task_id}] Setting: {brief.get('setting')} | jokeability={jokeability}")
 
-        # Build structured description for Stage 2
         description = (
             f"Setting: {brief.get('setting', 'Unknown setting')}\n"
             f"Subjects: {', '.join(brief.get('subjects', []))}\n"
@@ -630,16 +744,17 @@ def process_task(task: dict, fw_client: Fireworks, vlm_model: str, caption_model
             f"Vibe / Mood markers: {', '.join(brief.get('mood_cues', []))}"
         )
 
-        # Stage 2 — Generate captions for each requested style
         captions = {}
         for style in styles:
             print(f"[{task_id}] Captioning: {style}...")
             captions[style] = generate_caption(api_key, caption_model, description, style, jokeability)
 
-        # Stage 3 — Devil's Advocate QA (Fireworks, same VLM_API_KEY)
         try:
-            print(f"[{task_id}] Running Devil's Advocate QA...")
-            verdicts = run_devils_advocate_pass(scene_brief=brief, captions=captions, api_key=api_key)
+            print(f"[{task_id}] Running Devil's Advocate QA (order: gemma(primary),fireworks(fallback))")
+            verdicts = run_devils_advocate_pass(
+                scene_brief=brief, captions=captions, api_key=api_key,
+                google_api_key=google_api_key, provider_order=da_provider_order,
+            )
             for style, v in verdicts.items():
                 final = v.get("final_caption", captions.get(style))
                 if v.get("was_corrected"):
@@ -649,9 +764,8 @@ def process_task(task: dict, fw_client: Fireworks, vlm_model: str, caption_model
                 captions[style] = final
             print(f"[{task_id}] DA pass complete.")
         except Exception as qa_err:
-            print(f"[{task_id}] [Warning] DA QA failed: {qa_err}. Retaining original captions.", file=sys.stderr)
+            print(f"[{task_id}] [Warning] DA QA failed on all providers: {qa_err}. Retaining original captions.", file=sys.stderr)
 
-        # Final safety pass: strip any emojis that survived
         captions = {s: strip_emojis(c) for s, c in captions.items()}
 
     return {"task_id": task_id, "captions": captions}
@@ -666,7 +780,6 @@ def main():
     print("AMD Hackathon — Track 2: Video Captioning Agent")
     print("=" * 60)
 
-    # Load .env if baked into the image or mounted (local dev convenience)
     for env_candidate in [Path("/app/.env"), Path(".env")]:
         if env_candidate.exists():
             print(f"Loading env from {env_candidate}...")
@@ -675,11 +788,9 @@ def main():
                 if not line or line.startswith("#") or "=" not in line:
                     continue
                 key, val = line.split("=", 1)
-                # setdefault: don't override vars already set via docker -e
                 os.environ.setdefault(key.strip(), val.strip().strip("'\""))
             break
 
-    # Resolve I/O paths
     input_file  = Path("/input/tasks.json")
     output_file = Path("/output/results.json")
     if not input_file.exists():
@@ -696,28 +807,34 @@ def main():
 
     print(f"Loaded {len(tasks)} task(s). Max parallel workers: {MAX_WORKERS}")
 
-    # Validate required credentials
     vlm_key = os.environ.get("VLM_API_KEY")
     if not vlm_key:
         print("[Fatal] VLM_API_KEY is not set!", file=sys.stderr)
         sys.exit(1)
 
-    vlm_model     = os.environ.get("VLM_MODEL_SLUG", DEFAULT_VLM_MODEL)
-    caption_model = os.environ.get("CAPTION_MODEL",  DEFAULT_CAPTION_MODEL)
+    # Optional — Gemma DA fallback only activates if this is set.
+    google_key = os.environ.get("GOOGLE_API_KEY")
 
-    print(f"VLM model     : {vlm_model}")
-    print(f"Caption model : {caption_model}")
+    vlm_model         = os.environ.get("VLM_MODEL_SLUG", DEFAULT_VLM_MODEL)
+    caption_model     = os.environ.get("CAPTION_MODEL",  DEFAULT_CAPTION_MODEL)
+    da_provider_order = os.environ.get("DA_PROVIDER_ORDER", DEFAULT_DA_ORDER)
+
+    print(f"VLM model       : {vlm_model}")
+    print(f"Caption model   : {caption_model}")
+    print(f"DA order        : {da_provider_order}")
+    print(f"Gemma available : {'yes' if google_key else 'no (GOOGLE_API_KEY not set)'}")
 
     def make_clients():
-        """Each thread gets its own Fireworks client (not thread-safe to share)."""
         return Fireworks(api_key=vlm_key)
 
-    # ── Parallel execution ──────────────────────────────────────────────────────
     results_map: dict = {}
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
         future_to_task = {
-            executor.submit(process_task, task, make_clients(), vlm_model, caption_model, vlm_key): task
+            executor.submit(
+                process_task, task, make_clients(), vlm_model, caption_model,
+                vlm_key, google_key, da_provider_order,
+            ): task
             for task in tasks
         }
         for future in concurrent.futures.as_completed(future_to_task):
@@ -729,7 +846,6 @@ def main():
                 print(f"[{task_id}] ✅ Done.")
             except Exception as e:
                 print(f"[{task_id}] ❌ Failed: {e}", file=sys.stderr)
-                # Graceful degradation: include error message so JSON stays valid
                 results_map[task_id] = {
                     "task_id": task_id,
                     "captions": {
@@ -738,7 +854,6 @@ def main():
                     },
                 }
 
-    # Write output in the original task order
     results = [results_map[t["task_id"]] for t in tasks if t["task_id"] in results_map]
 
     output_file.parent.mkdir(parents=True, exist_ok=True)

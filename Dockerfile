@@ -18,7 +18,7 @@ RUN pip install --no-cache-dir --upgrade pip \
  && pip install --no-cache-dir -r requirements.txt
 
 # ── Application code ───────────────────────────────────────────────────────────
-COPY agent.py .
+COPY agent2.py .
 
 # NOTE: .env is intentionally NOT copied here.
 # Pass credentials at runtime via:  docker run -e VLM_API_KEY=fw_... ...
@@ -32,9 +32,10 @@ RUN mkdir -p /input /output
 # Judges run the container with no -e flags; credentials must live inside.
 # Can still be overridden at runtime: docker run -e VLM_API_KEY=other_key ...
 # Stage 3 (Devil's Advocate QA) reuses VLM_API_KEY on Fireworks — no extra key needed.
-ARG VLM_API_KEY=fw_AUcWwZpfqGVqoVwo4Vixzv
+ARG VLM_API_KEY=put_your_key_here
 
 ENV VLM_API_KEY=$VLM_API_KEY
+ENV GOOGLE_API_KEY=put_your_key_here
 
 # ── Entrypoint ─────────────────────────────────────────────────────────────────
-ENTRYPOINT ["python3", "/app/agent.py"]
+ENTRYPOINT ["python3", "/app/agent2.py"]

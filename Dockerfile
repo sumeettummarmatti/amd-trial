@@ -28,7 +28,7 @@ RUN mkdir -p /input /output
 
 # ── Credentials (baked in per hackathon requirement) ───────────────────────────
 # Judges run the container with no -e flags; credentials must live inside.
-ENV VLM_API_KEY=fw_4PNz49oP4VXuBE7LWzETu9
+ENV FIREWORKS_API_KEY=fw_XpRkLsMukmsBKgHgG7VWq6
 ENV GROQ_API_KEY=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
 
 # ── Entrypoint ──────────────────────────────────────────────────────────────────

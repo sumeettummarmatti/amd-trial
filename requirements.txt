@@ -1,3 +1,4 @@
 requests
 openai
 python-dotenv
+opencv-python-headless

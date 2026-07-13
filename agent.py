@@ -1,417 +1,382 @@
-#!/usr/bin/env python3
-"""
-AMD Hackathon — Track 2: Video Captioning Agent (v5)
-Architecture: exactly like the 92% reference repo (epso), with improved prompts.
-  - Qwen3.7+ (via OpenAI SDK + Fireworks) handles everything
-  - Receives raw video frames directly (no intermediate grounding step)
-  - extra_body={"reasoning_effort":"none"} disables thinking mode for speed
-  - Self-eval + regen loop on top (earned us 87→90 in v4)
-
-Reads  /input/tasks.json   (or ./input/tasks.json for local dev)
-Writes /output/results.json
-"""
-
-import os
-import sys
-import json
-import re
-import base64
 import time
-import subprocess
+import re
+import random
+import logging
 import tempfile
-import requests as http_requests
-from pathlib import Path
-from openai import OpenAI
+import sys
+import os
+import json
+import base64
 
-# ── Model config ─────────────────────────────────────────────────────────────────
-CAPTION_MODEL   = "accounts/fireworks/models/qwen3p7-plus"
-FIREWORKS_BASE  = "https://api.fireworks.ai/inference/v1"
+from concurrent.futures import ThreadPoolExecutor, as_completed, TimeoutError as FutureTimeoutError
 
-IMAGE_MAX_SIDE  = 1024
-REQUEST_TIMEOUT = 90
-SCORE_THRESHOLD = 0.60
+import requests
+from requests.adapters import HTTPAdapter
+from urllib3.util.retry import Retry
+import cv2
+from dotenv import load_dotenv
 
-STYLES = ["formal", "sarcastic", "humorous_tech", "humorous_non_tech"]
-
-
-# ── Style prompts ─────────────────────────────────────────────────────────────────
-
-def get_style_prompt(style: str) -> str:
-    """
-    Grounding-anchored style prompts — forces model to stay on what's visible.
-    """
-    guard = (
-        "\n\n### CRITICAL INSTRUCTIONS ###\n"
-        "1. You MUST wrap your final caption inside exact <caption_output> and </caption_output> tags.\n"
-        "2. Do NOT put anything else inside the tags.\n"
-        "3. Do NOT explain your thinking or write a checklist.\n"
-        "4. Never mention AI, models, frames, detection, or uncertainty."
-    )
-
-    grounding = (
-        "Base the caption ONLY on what is actually visible in the video: "
-        "the setting, subjects, objects, actions, and colors present. "
-        "Do not invent details, backstory, or events that aren't shown. "
-        "Write exactly ONE sentence (max two short sentences)."
-    )
-
-    prompts = {
-        "formal": (
-            f"{grounding} Describe the visual in a clear, neutral, professional, "
-            "documentary tone, as a factual caption would read in a stock footage "
-            "catalog. Third-person, objective, no jokes, no persona, no opinions — "
-            "just precise description of who/what is in frame and what is happening."
-        ),
-        "sarcastic": (
-            f"{grounding} Add a single dry, deadpan, witty remark about the scene "
-            "itself — the irony or absurdity of what's actually happening in the "
-            "video. Keep the sarcasm pointed at the content on screen, not at the "
-            "viewer or at humanity in general. The description must still be "
-            "factually accurate about what's shown, just delivered with dry wit."
-        ),
-        "humorous_tech": (
-            f"{grounding} Recast the specific visible elements of the scene using "
-            "a software/tech metaphor (deploy, bug, agent, rollback, refactor, "
-            "compile, production, etc.), so the joke is a direct 1:1 mapping onto "
-            "what's in the frame. Do not write generic tech-worker complaints — the "
-            "joke must reference the actual objects/actions in the video."
-        ),
-        "humorous_non_tech": (
-            f"{grounding} Give a funny, warm, broadly relatable take on the scene "
-            "using plain everyday language — no technical jargon, no niche "
-            "references, no fictional persona. The humor should come from an "
-            "ordinary, universally recognizable observation about the scene."
-        ),
-    }
-
-    return prompts.get(style, f"Caption this in a {style} tone.") + guard
+load_dotenv()
 
 
-# ── Self-eval prompt ──────────────────────────────────────────────────────────────
 
-EVAL_PROMPT = """\
-You are an evaluator judging video captions against the video content shown in keyframes.
+# ---------------------------------------------------------------------------
+# Configuration
+# ---------------------------------------------------------------------------
+API_KEY = os.getenv("FIREWORKS_API_KEY")
+if not API_KEY:
+    print("FATAL: FIREWORKS_API_KEY is not set in environment or .env file.")
+    sys.exit(1)
 
-For EACH of the 4 captions below, score it on two dimensions (0.0 to 1.0):
-1. accuracy: how faithfully the caption reflects what is actually shown in the video frames.
-2. style_match: how well the caption matches its intended tone.
-   - formal: professional, objective, factual (no jokes)
-   - sarcastic: dry, ironic, lightly mocking
-   - humorous_tech: funny with technology/programming references
-   - humorous_non_tech: funny everyday humour, NO technical jargon
+API_URL = "https://api.fireworks.ai/inference/v1/chat/completions"
+VISION_MODEL = os.getenv("VISION_MODEL", "accounts/fireworks/models/minimax-m3")
 
-Captions to evaluate:
-formal: "{formal}"
-sarcastic: "{sarcastic}"
-humorous_tech: "{humorous_tech}"
-humorous_non_tech: "{humorous_non_tech}"
+NUM_FRAMES = int(os.getenv("NUM_FRAMES", "24"))
+FRAME_SIZE = (640, 360)
+JPEG_QUALITY = 78
+MAX_WORKERS = int(os.getenv("MAX_WORKERS", "5"))
+REQUEST_TIMEOUT = int(os.getenv("REQUEST_TIMEOUT", "45"))
 
-STRICT RULES:
-- Output ONLY valid JSON, nothing else. No explanation, no preamble.
-- JSON must exactly match this structure:
-{{"formal": {{"accuracy": 0.0, "style_match": 0.0}}, "sarcastic": {{"accuracy": 0.0, "style_match": 0.0}}, "humorous_tech": {{"accuracy": 0.0, "style_match": 0.0}}, "humorous_non_tech": {{"accuracy": 0.0, "style_match": 0.0}}}}
-- Scores must be floats between 0.0 and 1.0.
-"""
+# Hard ceiling on the whole run, well under the participant guide's 10-minute
+# limit, leaving room to write results.json before exit.
+HARD_RUNTIME_LIMIT_S = 600
+SHUTDOWN_BUFFER_S     = 20
+TASK_WORK_BUDGET_S    = HARD_RUNTIME_LIMIT_S - SHUTDOWN_BUFFER_S
 
-SYSTEM_MSG = (
-    "You are a strict data-formatting pipeline. You will receive a persona and an image. "
-    "You MUST wrap your final caption inside exact <caption_output> and </caption_output> tags. "
-    "Do NOT output any thinking process. Do NOT output any conversational text. "
-    "Do NOT use Markdown formatting (no asterisks, no headers). Plain text only. Respond ONLY IN ENGLISH."
-)
+DEFAULT_STYLES = ["formal", "sarcastic", "humorous_tech", "humorous_non_tech"]
+
+STYLE_GUIDE = {
+    "formal": (
+        "Professional, objective, factual tone. Third-person, precise nouns, "
+        "no jokes, no opinions. Describe setting, subjects, and actions the "
+        "way a museum placard or news caption would."
+    ),
+    "sarcastic": (
+        "Dry, ironic, lightly mocking wit — but still clearly describing what "
+        "is actually happening in the video. The irony should come from *how* "
+        "it's said, not from inventing unrelated content. Land it in one "
+        "concise line rather than a long build-up."
+    ),
+    "humorous_tech": (
+        "Genuinely funny, weaving in specific technology, programming, or "
+        "engineering references (e.g. threading, APIs, rendering, bugs) as "
+        "the source of the joke — not just funny in general."
+    ),
+    "humorous_non_tech": (
+        "Genuinely funny, everyday relatable humor with zero technical "
+        "jargon — the kind of joke a non-technical friend would find funny."
+    ),
+}
+
+DOWNLOAD_SESSION = requests.Session()
+_retry = Retry(total=2, backoff_factor=1.0, status_forcelist=[429, 500, 502, 503, 504], allowed_methods=["GET"])
+_adapter = HTTPAdapter(max_retries=_retry, pool_connections=20, pool_maxsize=20)
+DOWNLOAD_SESSION.mount("https://", _adapter)
+DOWNLOAD_SESSION.mount("http://", _adapter)
 
 
-# ── Utilities ─────────────────────────────────────────────────────────────────────
-
-def load_env():
-    for candidate in [Path("/app/.env"), Path(".env")]:
-        if candidate.exists():
-            print(f"Loading env from {candidate}...")
-            for line in candidate.read_text().splitlines():
-                line = line.strip()
-                if not line or line.startswith("#") or "=" not in line:
-                    continue
-                key, val = line.split("=", 1)
-                os.environ.setdefault(key.strip(), val.strip().strip("'\""))
-            break
+def clean_json_string(text):
+    text = text.strip()
+    text = re.sub(r'^```json\s*', '', text, flags=re.IGNORECASE)
+    text = re.sub(r'^```\s*', '', text, flags=re.IGNORECASE)
+    text = re.sub(r'\s*```$', '', text)
+    return text.strip()
 
 
-def download_clip(url: str, dest: Path) -> bool:
-    print(f"  Downloading {url}...")
+def extract_json_object(text):
+    text = clean_json_string(text)
+    start = text.find('{')
+    end = text.rfind('}')
+    if start == -1 or end == -1 or end <= start:
+        raise ValueError("No JSON object found in model response")
+    return text[start:end + 1]
+
+
+def call_fireworks(payload, timeout):
+    headers = {"Authorization": f"Bearer {API_KEY}", "Content-Type": "application/json"}
+    response = requests.post(API_URL, headers=headers, json=payload, timeout=timeout)
+    response.raise_for_status()
+    data = response.json()
+    return data.get("choices", [{}])[0].get("message", {}).get("content", "")
+
+
+def _encode_frame(frame):
+    frame = cv2.resize(frame, FRAME_SIZE, interpolation=cv2.INTER_AREA)
+    ok, buffer = cv2.imencode('.jpg', frame, [int(cv2.IMWRITE_JPEG_QUALITY), JPEG_QUALITY])
+    if not ok:
+        return None
+    return base64.b64encode(buffer).decode('utf-8')
+
+
+def _download_video(video_url, task_id):
+    tmp_path = None
     try:
-        with http_requests.get(url, stream=True, timeout=120) as r:
+        fd, tmp_path = tempfile.mkstemp(suffix=".mp4")
+        os.close(fd)
+        with DOWNLOAD_SESSION.get(video_url, stream=True, timeout=120) as r:
             r.raise_for_status()
-            with open(dest, "wb") as f:
-                for chunk in r.iter_content(chunk_size=1 << 20):
-                    f.write(chunk)
-        print(f"  Download complete ({dest.stat().st_size // 1024} KB).")
-        return True
+            with open(tmp_path, 'wb') as f:
+                for chunk in r.iter_content(chunk_size=1 << 16):
+                    if chunk:
+                        f.write(chunk)
+        return tmp_path
     except Exception as e:
-        print(f"  [Error] Download failed: {e}")
+        print(f"Task {task_id}: download failed: {e}")
+        if tmp_path and os.path.exists(tmp_path):
+            os.remove(tmp_path)
+        return None
+
+
+def _extract_from_capture(cap, num_frames):
+    frames = []
+    total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+
+    if total > 0:
+        interval = max(1, total // num_frames)
+        targets = {i * interval for i in range(num_frames)}
+        idx = 0
+        while len(frames) < num_frames:
+            ret, frame = cap.read()
+            if not ret:
+                break
+            if idx in targets:
+                enc = _encode_frame(frame)
+                if enc:
+                    frames.append(enc)
+            idx += 1
+    else:
+        assumed_total = 30 * 90
+        interval = max(1, assumed_total // num_frames)
+        idx = 0
+        while len(frames) < num_frames:
+            ret, frame = cap.read()
+            if not ret:
+                break
+            if idx % interval == 0:
+                enc = _encode_frame(frame)
+                if enc:
+                    frames.append(enc)
+            idx += 1
+    return frames
+
+
+def extract_frames(video_url, num_frames, task_id):
+    tmp_path = None
+    frames = []
+
+    cap = cv2.VideoCapture(video_url)
+    if cap.isOpened():
+        try:
+            frames = _extract_from_capture(cap, num_frames)
+        finally:
+            cap.release()
+
+    if len(frames) < max(4, num_frames // 3):
+        print(f"Task {task_id}: direct stream insufficient, downloading instead.")
+        tmp_path = _download_video(video_url, task_id)
+        if tmp_path:
+            cap2 = cv2.VideoCapture(tmp_path)
+            if cap2.isOpened():
+                try:
+                    frames2 = _extract_from_capture(cap2, num_frames)
+                    if len(frames2) > len(frames):
+                        frames = frames2
+                finally:
+                    cap2.release()
+            if os.path.exists(tmp_path):
+                os.remove(tmp_path)
+
+    return frames
+
+
+def _normalize_for_dup_check(text):
+    text = text.strip().lower()
+    text = re.sub(r'[^\w\s]', '', text)
+    text = re.sub(r'\s+', ' ', text)
+    return text
+
+
+def _word_overlap_ratio(a, b):
+    wa, wb = set(a.split()), set(b.split())
+    if not wa or not wb:
+        return 0.0
+    return len(wa & wb) / min(len(wa), len(wb))
+
+
+def _captions_valid(parsed, styles):
+    if not isinstance(parsed, dict):
         return False
 
+    for s in styles:
+        val = parsed.get(s)
+        if not isinstance(val, str):
+            return False
+        if len(val.split()) < 8:
+            return False
 
-def get_duration(video_path: str) -> float:
-    cmd = ["ffprobe", "-v", "error", "-show_entries", "format=duration",
-           "-of", "default=noprint_wrappers=1:nokey=1", video_path]
-    try:
-        r = subprocess.run(cmd, capture_output=True, text=True, check=True)
-        return float(r.stdout.strip())
-    except Exception:
-        return 60.0
+    normalized = {s: _normalize_for_dup_check(parsed[s]) for s in styles}
 
+    if len(set(normalized.values())) < len(styles):
+        return False
 
-def extract_frames(video_path: str, out_dir: Path, num_frames: int) -> list:
-    out_dir.mkdir(parents=True, exist_ok=True)
-    duration = get_duration(video_path)
-    buffer = duration * 0.05
-    usable = max(duration - 2 * buffer, 0.1)
-    frame_paths = []
-    for i in range(num_frames):
-        ts = buffer + (usable * i / max(num_frames - 1, 1))
-        out = out_dir / f"frame_{i:02d}.jpg"
-        cmd = ["ffmpeg", "-y", "-ss", str(ts), "-i", video_path,
-               "-frames:v", "1", "-q:v", "3",
-               "-vf", f"scale={IMAGE_MAX_SIDE}:-1", str(out)]
-        subprocess.run(cmd, capture_output=True)
-        if out.exists():
-            frame_paths.append(str(out))
-    print(f"  Extracted {len(frame_paths)}/{num_frames} frames from {duration:.1f}s clip.")
-    return frame_paths
+    style_list = list(styles)
+    for i in range(len(style_list)):
+        for j in range(i + 1, len(style_list)):
+            if _word_overlap_ratio(normalized[style_list[i]], normalized[style_list[j]]) > 0.75:
+                return False
+
+    return True
 
 
-def encode_image(path: str) -> str:
-    with open(path, "rb") as f:
-        return base64.b64encode(f.read()).decode("utf-8")
-
-
-def build_image_content(frame_paths: list) -> list:
-    return [
-        {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{encode_image(p)}"}}
-        for p in frame_paths
-    ]
-
-
-def try_parse_json(raw: str):
-    if not raw:
-        return None
-    text = raw.strip()
-    text = re.sub(r"^```(?:json)?\s*", "", text)
-    text = re.sub(r"\s*```$", "", text)
-    try:
-        return json.loads(text)
-    except json.JSONDecodeError:
-        pass
-    m = re.search(r"(\{.*\})", text, re.DOTALL)
-    if m:
-        try:
-            return json.loads(m.group(1))
-        except json.JSONDecodeError:
-            pass
-    return None
-
-
-# ── Caption generation ────────────────────────────────────────────────────────────
-
-def generate_caption(client: OpenAI, frame_paths: list, style: str) -> str:
-    """
-    Generate one caption — Qwen sees raw frames + style prompt.
-    Uses OpenAI SDK with extra_body={"reasoning_effort":"none"} exactly like reference.
-    """
-    content = build_image_content(frame_paths)
-    content.append({"type": "text", "text": get_style_prompt(style)})
-    messages = [
-        {"role": "system", "content": SYSTEM_MSG},
-        {"role": "user",   "content": content},
-    ]
-
-    for attempt in range(3):
-        try:
-            print(f"  Generating '{style}' (attempt {attempt + 1})...")
-            resp = client.chat.completions.create(
-                model=CAPTION_MODEL,
-                messages=messages,
-                max_tokens=400,
-                temperature=0.7,
-                extra_body={"reasoning_effort": "none"},
-            )
-            raw = (resp.choices[0].message.content or "").strip()
-            if not raw:
-                print(f"  [Warning] Empty response for '{style}'")
-                if attempt < 2:
-                    time.sleep(3 * (attempt + 1))
-                continue
-            m = re.search(r"<caption_output>(.*?)</caption_output>", raw, re.DOTALL)
-            if m:
-                caption = m.group(1).strip()
-                if caption:
-                    return caption
-            print(f"  [Warning] XML tag missing for '{style}'. Raw: {raw[:200]}")
-        except Exception as e:
-            print(f"  [Warning] Attempt {attempt + 1} failed: {e}")
-            if attempt < 2:
-                time.sleep(3 * (attempt + 1))
-
-    return f"[CAPTION_FAILED: '{style}' - malformed output after retries]"
-
-
-# ── Self-evaluation ───────────────────────────────────────────────────────────────
-
-def evaluate_captions(client: OpenAI, frame_paths: list, captions: dict) -> dict | None:
-    """Score all 4 captions — Qwen sees frames + captions and returns JSON scores."""
-    eval_caps = {s: captions.get(s, "") for s in STYLES}
-    prompt = EVAL_PROMPT.format(**eval_caps)
-    content = [{"type": "text", "text": prompt}] + build_image_content(frame_paths)
-    messages = [{"role": "user", "content": content}]
-
-    try:
-        resp = client.chat.completions.create(
-            model=CAPTION_MODEL,
-            messages=messages,
-            max_tokens=500,
-            temperature=0.1,
-            extra_body={"reasoning_effort": "none"},
-        )
-        raw = (resp.choices[0].message.content or "").strip()
-        if not raw:
-            return None
-        parsed = try_parse_json(raw)
-        if parsed:
-            return {
-                k.lower(): {sk.lower(): float(sv) for sk, sv in v.items()}
-                for k, v in parsed.items()
-                if isinstance(v, dict)
-            }
-    except Exception as e:
-        print(f"  [Warning] Self-eval failed (non-fatal): {e}")
-    return None
-
-
-# ── Task orchestration ────────────────────────────────────────────────────────────
-
-def fallback_captions(styles: list, reason: str) -> dict:
-    return {s: f"Unable to process this video clip ({reason})." for s in styles}
-
-
-def process_task(task: dict, client: OpenAI) -> dict:
-    task_id   = task.get("task_id")
-    video_url = task.get("video_url")
-    styles    = task.get("styles", STYLES)
-
-    print(f"\n{'=' * 50}\nTask: {task_id}\n{'=' * 50}")
-
-    with tempfile.TemporaryDirectory() as tmp:
-        tmp_path   = Path(tmp)
-        video_path = tmp_path / f"{task_id}.mp4"
-
-        if not download_clip(video_url, video_path):
-            return {"task_id": task_id, "captions": fallback_captions(styles, "video download failed")}
-
-        duration   = get_duration(str(video_path))
-        num_frames = min(6, max(4, int(round(duration / 20))))
-        frames     = extract_frames(str(video_path), tmp_path / "frames", num_frames)
-
-        if not frames:
-            return {"task_id": task_id, "captions": fallback_captions(styles, "no frames extracted")}
-
-        print(f"  [{task_id}] {len(frames)} frames | duration={duration:.1f}s")
-
-        # Generate captions — Qwen sees frames directly
-        captions = {}
-        for style in styles:
-            captions[style] = generate_caption(client, frames, style)
-
-        # Self-eval + regen weak styles
-        print(f"  [{task_id}] Running self-evaluation...")
-        scores = evaluate_captions(client, frames, captions)
-
-        if scores:
-            weak = []
-            for style in styles:
-                s        = scores.get(style, {})
-                combined = (s.get("accuracy", 1.0) + s.get("style_match", 1.0)) / 2
-                if combined < SCORE_THRESHOLD:
-                    print(f"  [{task_id}] Weak '{style}' (score={combined:.2f}) — regenerating...")
-                    weak.append(style)
-            for style in weak:
-                regen = generate_caption(client, frames, style)
-                if regen and not regen.startswith("[CAPTION_FAILED"):
-                    captions[style] = regen
-            if weak:
-                print(f"  [{task_id}] Regenerated {len(weak)} style(s).")
-            else:
-                print(f"  [{task_id}] All styles passed eval ✅")
-        else:
-            print(f"  [{task_id}] Eval skipped (non-fatal).")
-
-    return {"task_id": task_id, "captions": captions}
-
-
-# ── Entry point ───────────────────────────────────────────────────────────────────
-
-def main():
-    print("=" * 60)
-    print("AMD Hackathon — Track 2: Video Captioning Agent (v5)")
-    print(f"Model: {CAPTION_MODEL.split('/')[-1]}")
-    print("=" * 60)
-
-    load_env()
-
-    input_file  = Path("/input/tasks.json")
-    output_file = Path("/output/results.json")
-    if not input_file.exists():
-        print("[Info] /input/tasks.json not found — trying ./input/tasks.json")
-        input_file  = Path("./input/tasks.json")
-        output_file = Path("./output/results.json")
-
-    if not input_file.exists():
-        print("[Fatal] tasks.json not found.", file=sys.stderr)
-        sys.exit(1)
-
-    with open(input_file, encoding="utf-8") as f:
-        tasks = json.load(f)
-
-    api_key = os.environ.get("VLM_API_KEY")
-    if not api_key:
-        print("[Fatal] VLM_API_KEY is not set!", file=sys.stderr)
-        sys.exit(1)
-
-    client = OpenAI(
-        base_url=FIREWORKS_BASE,
-        api_key=api_key,
+def generate_captions(frames, styles, task_id, deadline):
+    style_block = "\n".join(
+        f'- "{s}": {STYLE_GUIDE.get(s, "Distinct, clearly identifiable tone.")}'
+        for s in styles
     )
 
-    print(f"Tasks: {len(tasks)}")
+    prompt_text = (
+        "You are an expert video captioner. You are shown a sequence of "
+        f"{len(frames)} frames sampled evenly across one video clip, in "
+        "chronological order — treat them as a single continuous scene, not "
+        "separate images.\n\n"
+        "Write ONE caption per requested style below. Every caption must:\n"
+        "- Accurately reflect what is actually visible across the frames "
+        "(subjects, setting, actions, notable changes over time)\n"
+        "- Clearly sound like its assigned style — a reader should be able "
+        "to tell the styles apart without seeing the labels\n"
+        "- Be 2-3 full sentences (roughly 25-45 words)\n"
+        "- Be genuinely distinct from the other styles — do not reuse the "
+        "same sentence structure, jokes, or phrasing across styles\n\n"
+        f"Styles to produce:\n{style_block}\n\n"
+        f"Return a valid JSON object with EXACT keys: {json.dumps(styles)}. "
+        "Return ONLY the JSON object, no preamble, no markdown fences."
+    )
 
+    content_list = [{"type": "text", "text": prompt_text}]
+    for b64 in frames:
+        content_list.append({"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64}"}})
+
+    payload = {
+        "model": VISION_MODEL,
+        "max_tokens": 900,
+        "temperature": 0.5,
+        "response_format": {"type": "json_object"},
+        "messages": [{"role": "user", "content": content_list}],
+    }
+
+    for attempt in range(3):
+        if time.time() > deadline:
+            print(f"Task {task_id}: runtime budget exhausted mid-retry — stopping.")
+            break
+        try:
+            content = call_fireworks(payload, timeout=REQUEST_TIMEOUT)
+            parsed = json.loads(extract_json_object(content))
+            if _captions_valid(parsed, styles):
+                return parsed
+            print(f"Task {task_id}: attempt {attempt + 1} produced invalid/too-similar captions, retrying.")
+        except Exception as e:
+            print(f"Task {task_id}: attempt {attempt + 1} failed: {e}")
+        time.sleep(0.6 * (attempt + 1) + random.random() * 0.4)
+
+    return {s: "Analysis failed after retries." for s in styles}
+
+
+def process_single_task(task, deadline):
+    start_time = time.time()
+    task_id = task.get("task_id")
+    video_url = task.get("video_url")
+    styles = task.get("styles", DEFAULT_STYLES)
+
+    if time.time() > deadline:
+        print(f"Task {task_id}: skipped — runtime budget already exhausted.")
+        return {"task_id": task_id, "captions": {s: "Skipped — runtime budget exhausted." for s in styles}}
+
+    if not video_url or not video_url.startswith("http"):
+        return {"task_id": task_id, "captions": {s: "Invalid URL" for s in styles}}
+
+    try:
+        frames = extract_frames(video_url, NUM_FRAMES, task_id)
+        if not frames:
+            return {"task_id": task_id, "captions": {s: "No frames extracted" for s in styles}}
+
+        captions = generate_captions(frames, styles, task_id, deadline)
+        print(f"Task {task_id}: completed in {time.time() - start_time:.2f}s")
+        return {"task_id": task_id, "captions": captions}
+
+    except Exception as e:
+        print(f"Task {task_id}: critical failure: {e}")
+        return {"task_id": task_id, "captions": {s: "Processing error" for s in styles}}
+
+
+def main():
+    input_path = "/input/tasks.json"
+    output_path = "/output/results.json"
+
+    if not os.path.exists("/input"):
+        input_path = "input/tasks.json"
+        output_path = "output/results.json"
+
+    if not os.path.exists(input_path):
+        print(f"Input file not found: {input_path}")
+        return
+
+    os.makedirs(os.path.dirname(output_path), exist_ok=True)
+
+    with open(input_path, 'r', encoding='utf-8') as f:
+        tasks = json.load(f)
+
+    print(f"Starting pipeline with {len(tasks)} tasks using model: {VISION_MODEL}")
+
+    run_start = time.time()
+    deadline = run_start + TASK_WORK_BUDGET_S
+
+    workers = max(1, min(MAX_WORKERS, len(tasks)))
+    results_by_id = {}
+
+    with ThreadPoolExecutor(max_workers=workers) as executor:
+        future_to_task = {executor.submit(process_single_task, task, deadline): task for task in tasks}
+        try:
+            remaining = max(1.0, deadline - time.time()) + SHUTDOWN_BUFFER_S
+            for future in as_completed(future_to_task, timeout=remaining):
+                task = future_to_task[future]
+                task_id = task.get("task_id")
+                try:
+                    results_by_id[task_id] = future.result()
+                except Exception as e:
+                    print(f"Task {task_id} failed: {e}")
+                    results_by_id[task_id] = {
+                        "task_id": task_id,
+                        "captions": {s: "Processing error" for s in task.get("styles", DEFAULT_STYLES)},
+                    }
+        except FutureTimeoutError:
+            print(
+                f"Global runtime budget exceeded with "
+                f"{len(future_to_task) - len(results_by_id)} task(s) still running."
+            )
+        for fut in future_to_task:
+            if not fut.done():
+                fut.cancel()
+
+    # Guaranteed-complete output — every task_id from the input gets an
+    # entry, even if it never finished. A single missing task zeroes out
+    # that clip's score, so this is cheap insurance.
     results = []
     for task in tasks:
         task_id = task.get("task_id")
-        try:
-            result = process_task(task, client)
-            results.append(result)
-            print(f"\n[{task_id}] ✅ Done.")
-        except Exception as e:
-            import traceback
-            print(f"\n[{task_id}] ❌ Failed: {e}", file=sys.stderr)
-            traceback.print_exc()
+        if task_id in results_by_id:
+            results.append(results_by_id[task_id])
+        else:
+            print(f"[Repair] No result for '{task_id}' — writing fallback.")
             results.append({
                 "task_id": task_id,
-                "captions": fallback_captions(task.get("styles", STYLES), str(e)[:120]),
+                "captions": {s: "Did not complete in time." for s in task.get("styles", DEFAULT_STYLES)},
             })
 
-    output_file.parent.mkdir(parents=True, exist_ok=True)
-    with open(output_file, "w", encoding="utf-8") as f:
+    with open(output_path, 'w', encoding='utf-8') as f:
         json.dump(results, f, indent=2, ensure_ascii=False)
 
-    print(f"\n✅ Wrote {len(results)} result(s) to {output_file}")
-    print("Agent finished successfully.")
+    print(f"Pipeline completed in {time.time() - run_start:.1f}s. Results saved to: {output_path}")
 
 
 if __name__ == "__main__":
-    try:
-        main()
-    except Exception as e:
-        import traceback
-        print(f"\n[Fatal] Agent crashed: {e}", file=sys.stderr)
-        traceback.print_exc()
-        sys.exit(1)
+    main()

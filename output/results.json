@@ -2,73 +2,73 @@
   {
     "task_id": "v1",
     "captions": {
-      "formal": "A time-lapse sequence captures a busy multi-lane urban intersection flanked by vibrant yellow ginkgo trees, with vehicles displaying motion blur as they navigate the road beneath towering apartment complexes.",
-      "sarcastic": "A time-lapse captures traffic blurring past a row of brilliantly yellow ginkgo trees and high-rise apartments, proving that even nature's most spectacular autumn display is merely background scenery for the daily commute.",
-      "humorous_tech": "The golden ginkgo trees deploy a vibrant autumn UI to production while the traffic agents execute a high-latency commute routine through the urban server rack.",
-      "humorous_non_tech": "The golden autumn trees are absolutely stunning, but the cars are moving so fast they're just blurry streaks because nobody wants to be late for work on such a beautiful day."
+      "formal": "A multi-lane urban thoroughfare is shown in a time-lapse sequence, with vehicles moving in both directions past trees displaying yellow autumn foliage. High-rise residential buildings and distant mountains form the backdrop under bright daylight.",
+      "sarcastic": "Oh, look — another time-lapse of cars desperately inching forward while the trees smugly show off their golden leaves, completely unbothered by the commute.",
+      "humorous_tech": "Looks like the traffic light's main thread is stuck in a deadlock while every car spawns its own process — meanwhile the trees are just rendering at a buttery 60fps.",
+      "humorous_non_tech": "The trees are having their big golden moment of the year and the cars are over there stuck in traffic like, 'cool, we'll just watch from the bumper.'"
     }
   },
   {
     "task_id": "v2",
     "captions": {
-      "formal": "A fluffy ginger kitten with green eyes walks forward along a dirt path beneath dense green foliage and tree trunks, moving from the shaded underbrush toward the camera.",
-      "sarcastic": "A fluffy orange kitten navigates a dirt path beneath green foliage, executing a stealthy approach with the tactical precision of a apex predator that is currently three inches tall.",
-      "humorous_tech": "A fluffy ginger agent deploys from the shrubbery staging environment into production, executing a cautious forward walk while scanning for runtime errors in the dappled light.",
-      "humorous_non_tech": "A tiny orange kitten emerges from the bushes with the intense focus of a secret agent on a very important mission to inspect your shoes."
+      "formal": "An orange tabby kitten sits among dense green foliage and tangled branches in a sunlit outdoor setting. The kitten remains stationary initially, gazing toward the camera, before slowly walking forward along the dirt path.",
+      "sarcastic": "Behold, the mighty jungle explorer, bravely venturing out from the bushes on a critical mission to absolutely nowhere.",
+      "humorous_tech": "This kitten's pathfinding algorithm is clearly running in debug mode — zero obstacles detected, one paw forward, infinite curiosity loop.",
+      "humorous_non_tech": "He's been sitting in those bushes for three hours and the most exciting thing that happened was a leaf falling on his head."
     }
   },
   {
     "task_id": "v3",
     "captions": {
-      "formal": "A Black woman with her hair in a high bun sits at a white desk in a modern office, wearing a beige shirt over an orange top while typing on a computer keyboard and looking at the monitor.",
-      "sarcastic": "A woman in a beige jacket and orange top types at a white desk in a modern office, staring intently at a computer monitor while surrounded by circular ceiling lights and a potted plant. It is a truly breathtaking display of corporate synergy to watch someone interact with a keyboard with such unwavering, existential dedication.",
-      "humorous_tech": "The developer attempts to deploy her code to production, but the persistent tangle of black cables on the desk acts as a physical dependency conflict that refuses to compile.",
-      "humorous_non_tech": "She is typing away at her desk with total focus, probably trying to finish work fast enough to pretend she wasn't just staring at the screen for five minutes."
+      "formal": "A woman with dark curly hair in a high ponytail sits at a white desk in a modern office, typing on a silver laptop. A black computer mouse and tangled cables rest beside the device. She wears a beige jacket over an orange top while focused on the screen.",
+      "sarcastic": "She stares at the screen with the quiet intensity of someone who definitely closed all 47 Chrome tabs before starting work. The mouse sits unused, because apparently hands-on the keyboard is the only way to wrestle with whatever spreadsheet is haunting her.",
+      "humorous_tech": "She's debugging in real time — fingers flying across the keyboard like she's hunting a race condition while the poor mouse just sits there, unplugged from the workflow. Classic single-threaded problem-solving mode: one input device, zero distractions, maximum stack traces.",
+      "humorous_non_tech": "She brought a mouse to the desk and then completely forgot it existed, typing away like she's in a race against her own inbox. The tangled cables behind the laptop are basically a visual representation of her afternoon."
     }
   },
   {
     "task_id": "v4",
     "captions": {
-      "formal": "An aerial view captures a rugged mountain range characterized by steep, light-gray granite peaks and dense green forest cover, with a hazy cityscape visible on the distant horizon under a pale blue sky.",
-      "sarcastic": "An aerial view pans across a rugged mountain range featuring jagged granite peaks and dense green forests, with a hazy city skyline faintly visible in the far distance. The camera slowly zooms out to reveal more of the vast, rocky landscape, proving that even the most majestic wilderness is just a scenic backdrop for urban sprawl.",
-      "humorous_tech": "The jagged rock formations look like a legacy codebase that refused to compile, forcing the team to deploy the entire mountain range to production as a permanent hotfix.",
-      "humorous_non_tech": "It is a beautiful view of rocky mountains and green trees, which is basically just nature's way of showing off while we stare at it and pretend we aren't out of breath from the hike."
+      "formal": "An aerial camera glides steadily forward over a rugged mountain range, capturing granite ridgelines interspersed with dense green forest. A distant city skyline remains faintly visible on the horizon beneath a hazy sky throughout the continuous forward motion.",
+      "sarcastic": "Oh wow, another drone shot slowly inching over some rocks and trees — because nothing says 'cinematic masterpiece' like a camera refusing to commit to any actual movement.",
+      "humorous_tech": "Looks like the drone's forward velocity is hardcoded and the gimbal forgot to implement a single pan or tilt API call — just an infinite while(true) loop of mountains rendering at 24fps.",
+      "humorous_non_tech": "The drone is creeping over these mountains like it's afraid to wake up the squirrels — just slowly drifting forward forever and hoping nobody notices it's not actually going anywhere."
     }
   },
   {
     "task_id": "v5",
     "captions": {
-      "formal": "White foamy waves roll onto a dark pebble beach in the foreground, while a steep, grass-covered cliff lines the coastline in the background under a hazy sky.",
-      "sarcastic": "Waves roll onto a pebble beach beneath a green cliff, performing the endless and highly ambitious task of rearranging rocks that have already been moved by every previous wave.",
-      "humorous_tech": "The ocean attempts to deploy a new wave configuration to the pebble beach, but the legacy cliff infrastructure forces an immediate rollback to the previous stable state.",
-      "humorous_non_tech": "The ocean keeps trying to wash away the pebble beach, but the rocks are just sitting there being stubbornly unbothered like a cat refusing to move off your laptop."
+      "formal": "Ocean waves continuously roll onto a pebble beach beneath a steep, grass-covered coastal cliff. The scene remains static throughout, with no human subjects or significant changes beyond the rhythmic motion of the surf.",
+      "sarcastic": "Wow, a beach. With waves. And a cliff. Truly groundbreaking content — the ocean really committed to the bit of being the ocean this whole time.",
+      "humorous_tech": "The ocean's wave function keeps calling itself recursively with no base case, generating infinite foam on the shoreline. Someone forgot to add a break statement and now the coastline is stuck in an infinite loop.",
+      "humorous_non_tech": "The ocean just can't stop showing off — wave after wave, like it's auditioning for a shampoo commercial and the pebbles are its captive audience."
     }
   },
   {
     "task_id": "v6",
     "captions": {
-      "formal": "A high-angle view captures a busy urban intersection in Japan where pedestrians cross wide zebra stripes and various vehicles, including white trucks, buses, and taxis, navigate the streets amidst tall commercial buildings featuring large advertisements.",
-      "sarcastic": "A high-angle view captures the Shibuya scramble intersection where pedestrians and vehicles, including a white delivery truck and an orange bus, alternate between crossing and waiting in a rigidly choreographed dance of urban logistics. The sheer volume of people and traffic suggests that efficiency is the primary religion here, provided everyone agrees to stop moving exactly when the light turns red.",
-      "humorous_tech": "The intersection operates like a production environment where vehicle agents execute their routing logic until the pedestrian signal triggers a mandatory system-wide rollback to clear the crosswalk buffer.",
-      "humorous_non_tech": "It is basically a giant game of real-life Tetris where pedestrians and cars take turns trying not to bump into each other at the busiest intersection in town."
+      "formal": "A time-lapse view of a busy urban intersection, likely Shibuya Crossing in Tokyo, shows pedestrians and vehicles moving through the junction in synchronized waves. Large commercial buildings with prominent billboards and advertisements surround the area, while traffic lights regulate the flow of cars, buses, and trucks.",
+      "sarcastic": "Behold, the grand human algorithm: thousands of people programmed to stop and go in unison, just so a few taxis can pretend they have somewhere important to be.",
+      "humorous_tech": "Looks like the city's main thread is finally handling peak concurrency without deadlocking, though I suspect the garbage collector is just the next red light.",
+      "humorous_non_tech": "It's like watching a giant game of red light, green light, except everyone's playing it at the exact same time and somehow nobody trips."
     }
   },
   {
     "task_id": "v7",
     "captions": {
-      "formal": "A close-up shot captures a person wearing a striped apron dicing green zucchini into small cubes on a wooden cutting board with a large chef's knife, while a pile of fresh lettuce and a salt shaker sit in the foreground.",
-      "sarcastic": "A person in a striped apron meticulously dices zucchini on a wooden board, only for the camera to abruptly lose interest and focus entirely on a blurry green smear. The culinary precision is impressive until the videographer apparently decides the lettuce is a more compelling subject than the actual cooking.",
-      "humorous_tech": "The chef attempts to refactor the zucchini into uniform microservices, but the deployment to the cutting board results in a fragmented build that requires a manual rollback.",
-      "humorous_non_tech": "Someone is diligently dicing zucchini into tiny perfect cubes, proving that cooking is just 10% eating and 90% trying not to chop your own fingers off while pretending to be a professional chef."
+      "formal": "A person wearing a checkered apron uses a large chef's knife to finely dice a zucchini on a wooden cutting board. Surrounding the workspace are a black pan containing chopped vegetables, fresh lettuce, and a bottle with a red cap.",
+      "sarcastic": "Behold, the master chef, wielding a knife like a lightsaber to obliterate a single zucchini into a thousand tiny pieces while a sad bowl of lettuce watches in silent judgment.",
+      "humorous_tech": "Looks like someone is running a recursive dicing function on a zucchini with zero garbage collection — that blade is just pushing diced bits back onto the heap and hoping for the best.",
+      "humorous_non_tech": "That poor zucchini didn't even see it coming — one second it was a vegetable, the next it's a pile of tiny green cubes wondering where its life went."
     }
   },
   {
     "task_id": "v8",
     "captions": {
-      "formal": "A male runner wearing a beige tank top and blue shorts sprints from right to left across a red athletic track marked with white lane numbers, passing in front of rows of empty white stadium seats and a green metal fence.",
-      "sarcastic": "A male runner in a beige tank top and blue shorts sprints across a red track marked with white lane numbers, passing rows of empty stadium seats. He appears to be racing with great intensity against the formidable opposition of absolutely no one.",
-      "humorous_tech": "The empty track represents a clean staging environment waiting for deployment, until a single agent sprints through to execute the production build.",
-      "humorous_non_tech": "A runner zooms past the empty stadium seats like he is late for a very important snack, proving that sometimes the only audience you need is your own determination."
+      "formal": "An empty outdoor running track with red lanes marked '1' through '7' sits before rows of vacant blue and white stadium seating backed by trees. A lone male runner in a gray tank top and blue shorts enters from the left, sprints across the frame, and exits to the right.",
+      "sarcastic": "A runner finally shows up to an empty stadium with thousands of seats, proving once again that the only audience you need is the one judging you from the bushes.",
+      "humorous_tech": "Looks like the stadium's render rate dropped to zero FPS for half the clip — just a static background buffer — until the runner finally spawned in, crossed the frame, and got garbage collected off-screen.",
+      "humorous_non_tech": "The guy picked the one day nobody showed up to watch, so now he's just sprinting past seven thousand empty chairs like they're all his exes."
     }
   }
 ]
